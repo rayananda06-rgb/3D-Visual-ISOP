@@ -1,0 +1,2178 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Event Floor Plan & Production Visualizer</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            studio: {
+              bg: '#0c0f14',
+              panel: '#141821',
+              card: '#1b202c',
+              border: '#283041',
+              accent: '#3b82f6',
+              accentHover: '#2563eb',
+              text: '#e2e8f0',
+              muted: '#94a3b8'
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Three.js & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <!-- jsPDF for PDF Export -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: #0c0f14;
+      color: #e2e8f0;
+      font-family: 'Inter', system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #141821; }
+    ::-webkit-scrollbar-thumb { background: #283041; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3b475e; }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: #283041;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #3b82f6;
+      cursor: pointer;
+      border: 2px solid #e2e8f0;
+    }
+    .active-pill {
+      background-color: #3b82f6 !important;
+      color: #ffffff !important;
+      border-color: #60a5fa !important;
+    }
+    .snap-on {
+      background-color: rgba(16, 185, 129, 0.2) !important;
+      border-color: #10b981 !important;
+      color: #6ee7b7 !important;
+    }
+    canvas#viewport-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+    /* Accordion */
+    .cat-content { max-height: 800px; overflow: hidden; transition: max-height 0.2s ease; }
+    .cat-content.collapsed { max-height: 0; }
+  </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden bg-studio-bg text-studio-text select-none">
+
+  <!-- TOP TOOLBAR -->
+  <header class="h-14 shrink-0 bg-studio-panel border-b border-studio-border px-3 flex items-center justify-between gap-2 z-20 overflow-x-auto">
+    <!-- Brand -->
+    <div class="flex items-center gap-2 shrink-0">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center shadow-lg">
+        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M7 10v8M17 10v8M2 18h20"/>
+        </svg>
+      </div>
+      <div class="hidden sm:block">
+        <h1 class="text-xs font-bold text-white leading-tight">EventPlan 3D Studio</h1>
+        <p class="text-[10px] text-studio-muted">Produksi Panggung, Rigging & Bazar</p>
+      </div>
+    </div>
+
+    <!-- Center Tools: Camera, Mode, Snap, Scale -->
+    <div class="flex items-center gap-2 shrink-0">
+      <!-- Camera Presets -->
+      <div class="hidden xl:flex items-center bg-studio-card border border-studio-border rounded-lg p-0.5 text-[11px]">
+        <button data-cam="perspective" class="cam-btn active-pill px-2 py-1 rounded-md font-medium transition">3D</button>
+        <button data-cam="top" class="cam-btn px-2 py-1 rounded-md font-medium text-studio-muted hover:text-white transition">Top 2D</button>
+        <button data-cam="front" class="cam-btn px-2 py-1 rounded-md font-medium text-studio-muted hover:text-white transition">Depan</button>
+        <button data-cam="isometric" class="cam-btn px-2 py-1 rounded-md font-medium text-studio-muted hover:text-white transition">Iso</button>
+      </div>
+
+      <!-- View Modes -->
+      <div class="hidden md:flex items-center bg-studio-card border border-studio-border rounded-lg p-0.5 text-[11px]">
+        <button data-mode="rendered" class="mode-btn active-pill px-2 py-1 rounded-md font-medium transition">Render</button>
+        <button data-mode="solid" class="mode-btn px-2 py-1 rounded-md font-medium text-studio-muted hover:text-white transition">Solid</button>
+        <button data-mode="wireframe" class="mode-btn px-2 py-1 rounded-md font-medium text-studio-muted hover:text-white transition">Wire</button>
+      </div>
+
+      <!-- SNAP ON/OFF & Grid Size -->
+      <div class="flex items-center gap-1 bg-studio-card border border-studio-border rounded-lg p-0.5 text-[11px]">
+        <button id="btn-snap-toggle" class="snap-on border border-transparent px-2 py-1 rounded-md font-semibold flex items-center gap-1 transition" title="Aktif/nonaktifkan Snap ke grid saat menggeser objek">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+          <span id="snap-label">SNAP ON</span>
+        </button>
+        <select id="sel-snap-size" class="bg-studio-bg text-slate-200 border border-studio-border rounded px-1.5 py-1 text-[10px] font-mono focus:outline-none">
+          <option value="0.1">0.1m</option>
+          <option value="0.25">0.25m</option>
+          <option value="0.5" selected>0.5m</option>
+          <option value="1.0">1.0m</option>
+        </select>
+      </div>
+
+      <!-- Scale Indicator -->
+      <div class="hidden sm:flex items-center gap-1 bg-studio-card border border-studio-border rounded-lg px-2 py-1 text-[11px]">
+        <span class="text-studio-muted text-[10px]">Skala:</span>
+        <select id="sel-scale" class="bg-transparent text-amber-300 font-semibold text-[11px] focus:outline-none cursor-pointer">
+          <option value="1:1" class="bg-studio-panel">1:1 Asli</option>
+          <option value="1:50" class="bg-studio-panel">1:50</option>
+          <option value="1:100" class="bg-studio-panel" selected>1:100</option>
+          <option value="1:200" class="bg-studio-panel">1:200</option>
+        </select>
+      </div>
+
+      <!-- All Dimensions Toggle -->
+      <button id="btn-all-dims" class="bg-studio-card hover:bg-slate-700 border border-studio-border text-studio-muted hover:text-white px-2 py-1.5 rounded-lg text-[11px] font-medium transition" title="Tampilkan ukuran P×L×T di semua objek">
+        Dimensi
+      </button>
+    </div>
+
+    <!-- Right Actions: Save, Load, Export -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="btn-save-json" class="hidden sm:flex bg-studio-card hover:bg-slate-700 border border-studio-border text-slate-200 text-[11px] font-medium px-2.5 py-1.5 rounded-lg transition" title="Simpan proyek ke JSON">Simpan</button>
+      <label class="hidden sm:flex bg-studio-card hover:bg-slate-700 border border-studio-border text-slate-200 text-[11px] font-medium px-2.5 py-1.5 rounded-lg cursor-pointer transition" title="Muat proyek JSON">
+        Muat
+        <input id="inp-load-json" type="file" accept=".json" class="hidden" />
+      </label>
+      <button id="btn-open-export" class="flex items-center gap-1 bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold px-3 py-1.5 rounded-lg shadow transition">
+        <span>Ekspor</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <div class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
+
+    <!-- LEFT PANEL: EVENT CATALOG -->
+    <aside class="w-full lg:w-64 shrink-0 bg-studio-panel border-b lg:border-b-0 lg:border-r border-studio-border flex flex-col max-h-[34vh] lg:max-h-full overflow-hidden z-10">
+      <div class="px-3 py-2 border-b border-studio-border flex items-center justify-between bg-studio-bg/50 shrink-0">
+        <span class="text-[11px] font-semibold uppercase tracking-wider text-studio-muted">Katalog Item Event</span>
+        <span id="item-count-badge" class="text-[10px] bg-blue-500/20 text-blue-300 px-1.5 py-0.5 rounded font-mono">0</span>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-2.5 space-y-2 text-xs">
+
+        <!-- A. Struktur & Panggung -->
+        <div class="border border-studio-border rounded-lg overflow-hidden bg-studio-card/40">
+          <button class="cat-toggle w-full flex items-center justify-between px-2.5 py-2 font-semibold text-slate-200 bg-studio-card hover:bg-slate-700/60 transition">
+            <span>A. Struktur & Panggung</span>
+            <span class="text-[10px] text-studio-muted">▼</span>
+          </button>
+          <div class="cat-content grid grid-cols-2 gap-1.5 p-2">
+            <button data-add="stage" class="add-btn catalog-btn">Panggung</button>
+            <button data-add="rigging" class="add-btn catalog-btn">Rigging Truss</button>
+            <button data-add="led" class="add-btn catalog-btn">LED Videotron</button>
+            <button data-add="backdrop" class="add-btn catalog-btn">Backdrop</button>
+            <button data-add="stairs" class="add-btn catalog-btn">Tangga</button>
+            <button data-add="woodfloor" class="add-btn catalog-btn">Papan Kayu</button>
+          </div>
+        </div>
+
+        <!-- B. Branding & Dekorasi -->
+        <div class="border border-studio-border rounded-lg overflow-hidden bg-studio-card/40">
+          <button class="cat-toggle w-full flex items-center justify-between px-2.5 py-2 font-semibold text-slate-200 bg-studio-card hover:bg-slate-700/60 transition">
+            <span>B. Branding & Dekorasi</span>
+            <span class="text-[10px] text-studio-muted">▼</span>
+          </button>
+          <div class="cat-content grid grid-cols-2 gap-1.5 p-2">
+            <button data-add="gate" class="add-btn catalog-btn">Gate Event</button>
+            <button data-add="balloongate" class="add-btn catalog-btn">Balloon Gate</button>
+            <button data-add="flag" class="add-btn catalog-btn">Beach Flag</button>
+            <button data-add="umbul" class="add-btn catalog-btn">Umbul-umbul</button>
+            <button data-add="banner" class="add-btn catalog-btn col-span-2">Banner / X-Banner</button>
+          </div>
+        </div>
+
+        <!-- C. Teknis & Pembatas Event -->
+        <div class="border border-studio-border rounded-lg overflow-hidden bg-studio-card/40">
+          <button class="cat-toggle w-full flex items-center justify-between px-2.5 py-2 font-semibold text-slate-200 bg-studio-card hover:bg-slate-700/60 transition">
+            <span>C. Teknis, Audio & Lighting</span>
+            <span class="text-[10px] text-studio-muted">▼</span>
+          </button>
+          <div class="cat-content grid grid-cols-2 gap-1.5 p-2">
+            <button data-add="sound" class="add-btn catalog-btn">Sound System</button>
+            <button data-add="linearray" class="add-btn catalog-btn">Line Array</button>
+            <button data-add="cable" class="add-btn catalog-btn">Kabel Fleksibel</button>
+            <button data-add="cableramp" class="add-btn catalog-btn">Cable Ramp</button>
+            <button data-add="beam" class="add-btn catalog-btn">Moving Beam</button>
+            <button data-add="wash" class="add-btn catalog-btn">Wash B-Eye</button>
+            <button data-add="spotlight" class="add-btn catalog-btn">Spotlight</button>
+            <button data-add="followspot" class="add-btn catalog-btn">Follow Spot</button>
+            <button data-add="parled" class="add-btn catalog-btn">PAR LED</button>
+            <button data-add="minibrute" class="add-btn catalog-btn">Mini Brute</button>
+            <button data-add="fresnel" class="add-btn catalog-btn">Fresnel</button>
+            <button data-add="strobe" class="add-btn catalog-btn">Strobe</button>
+            <button data-add="gunsmoke" class="add-btn catalog-btn col-span-2">Gun Smoke / CO2 Jet</button>
+            <button data-add="sarnafil" class="add-btn catalog-btn">Tenda Sarnafil</button>
+            <button data-add="teratak" class="add-btn catalog-btn">Teratak</button>
+            <button data-add="gubeng" class="add-btn catalog-btn">Seng Gubeng</button>
+            <button data-add="barricade" class="add-btn catalog-btn">Barikade Besi</button>
+            <button data-add="signage" class="add-btn catalog-btn">Plang / Sign</button>
+            <button data-add="queueline" class="add-btn catalog-btn">Queue Line</button>
+          </div>
+        </div>
+
+        <!-- D. Tenant / Bazar & Furnitur (Single / Multi) -->
+        <div class="border border-studio-border rounded-lg overflow-hidden bg-studio-card/40">
+          <button class="cat-toggle w-full flex items-center justify-between px-2.5 py-2 font-semibold text-slate-200 bg-studio-card hover:bg-slate-700/60 transition">
+            <span>D. Tenant, Meja & Sofa</span>
+            <span class="text-[10px] text-studio-muted">▼</span>
+          </button>
+          <div class="cat-content p-2 space-y-2">
+            <div class="flex gap-1 text-[10px]">
+              <button data-qty="1" class="furn-qty-btn active-pill flex-1 py-1 rounded border border-studio-border bg-studio-bg">1 Item</button>
+              <button data-qty="4" class="furn-qty-btn flex-1 py-1 rounded border border-studio-border bg-studio-bg">Beberapa (4)</button>
+              <button data-qty="12" class="furn-qty-btn flex-1 py-1 rounded border border-studio-border bg-studio-bg">Banyak (12)</button>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5 text-[10px]">
+              <label class="space-y-0.5"><span class="text-studio-muted">Jarak X (m)</span><input id="cat-furn-sx" type="number" step="0.2" value="1.6" class="w-full bg-studio-bg border border-studio-border rounded px-1.5 py-0.5 font-mono text-white" /></label>
+              <label class="space-y-0.5"><span class="text-studio-muted">Jarak Z (m)</span><input id="cat-furn-sz" type="number" step="0.2" value="1.2" class="w-full bg-studio-bg border border-studio-border rounded px-1.5 py-0.5 font-mono text-white" /></label>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button data-add="table_group" class="add-btn catalog-btn">Meja Tenant</button>
+              <button data-add="chair_group" class="add-btn catalog-btn">Kursi Event</button>
+              <button data-add="booth" class="add-btn catalog-btn">Booth Tenant</button>
+              <button data-add="kitchenset" class="add-btn catalog-btn">Kitchen Set</button>
+              <button data-add="sofa_long" class="add-btn catalog-btn">Sofa Panjang</button>
+              <button data-add="sofa_single" class="add-btn catalog-btn">Sofa Single</button>
+              <button data-add="vendor" class="add-btn catalog-btn col-span-2">Orang Berjualan</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- E. Add-On Orang (Gender, Usia, Kelompok) -->
+        <div class="border border-studio-border rounded-lg overflow-hidden bg-studio-card/40">
+          <button class="cat-toggle w-full flex items-center justify-between px-2.5 py-2 font-semibold text-slate-200 bg-studio-card hover:bg-slate-700/60 transition">
+            <span>E. Add-On Orang (Simpel)</span>
+            <span class="text-[10px] text-studio-muted">▼</span>
+          </button>
+          <div class="cat-content p-2 space-y-2">
+            <div class="grid grid-cols-2 gap-1.5 text-[10px]">
+              <label class="space-y-0.5">
+                <span class="text-studio-muted">Gender</span>
+                <select id="cat-person-gender" class="w-full bg-studio-bg border border-studio-border rounded px-1 py-1 text-white">
+                  <option value="mix">Campuran</option>
+                  <option value="male">Laki-laki</option>
+                  <option value="female">Perempuan</option>
+                </select>
+              </label>
+              <label class="space-y-0.5">
+                <span class="text-studio-muted">Usia / Tinggi</span>
+                <select id="cat-person-age" class="w-full bg-studio-bg border border-studio-border rounded px-1 py-1 text-white">
+                  <option value="mix">Campuran</option>
+                  <option value="adult">Dewasa (1.7m)</option>
+                  <option value="teen">Remaja (1.5m)</option>
+                  <option value="kid">Anak (1.1m)</option>
+                </select>
+              </label>
+            </div>
+            <div class="flex gap-1 text-[10px]">
+              <button data-pqty="1" class="person-qty-btn active-pill flex-1 py-1 rounded border border-studio-border bg-studio-bg">1 Orang</button>
+              <button data-pqty="5" class="person-qty-btn flex-1 py-1 rounded border border-studio-border bg-studio-bg">Kecil (5)</button>
+              <button data-pqty="16" class="person-qty-btn flex-1 py-1 rounded border border-studio-border bg-studio-bg">Besar (16)</button>
+            </div>
+            <div class="space-y-0.5 text-[10px]">
+              <div class="flex justify-between"><span class="text-studio-muted">Kerapatan / Jarak</span><span id="val-cat-pspread" class="font-mono text-blue-300">0.9m</span></div>
+              <input id="cat-person-spread" type="range" min="0.5" max="2.5" step="0.1" value="0.9" />
+            </div>
+            <button data-add="people_group" class="add-btn w-full bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/50 text-emerald-200 font-semibold py-1.5 rounded-lg text-[11px] transition">
+              + Tambahkan Orang
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </aside>
+
+    <!-- CENTER 3D VIEWPORT -->
+    <main class="relative flex-1 min-h-[280px] bg-[#090c11] overflow-hidden">
+      <div id="canvas-container" class="w-full h-full relative">
+        <canvas id="viewport-canvas"></canvas>
+      </div>
+
+      <!-- HUD Top-Left: Active Scale & Drag Hint -->
+      <div class="absolute top-2.5 left-2.5 flex flex-wrap items-center gap-1.5 pointer-events-none">
+        <div class="bg-studio-panel/90 backdrop-blur border border-studio-border rounded-lg px-2.5 py-1 text-[10px] text-amber-300 font-semibold">
+          Skala <span id="hud-scale">1:100</span> • 1 kotak = 1m
+        </div>
+        <div class="hidden sm:block bg-studio-panel/80 backdrop-blur border border-studio-border rounded-lg px-2.5 py-1 text-[10px] text-studio-muted">
+          Klik & geser objek di lantai untuk memindahkan
+        </div>
+      </div>
+
+      <!-- HUD Bottom-Left: Selection & Size -->
+      <div class="absolute bottom-2.5 left-2.5 right-2.5 flex flex-col gap-2 pointer-events-none">
+        <!-- ANIMATION PREVIEW BAR (5s / 10s / 15s) -->
+        <div class="pointer-events-auto self-center w-full max-w-xl bg-studio-panel/92 backdrop-blur border border-studio-border rounded-xl px-3 py-1.5 flex items-center gap-2 shadow-xl">
+          <button id="btn-anim-play" class="bg-blue-600 hover:bg-blue-500 text-white text-[10px] font-semibold px-2.5 py-1 rounded-lg transition shrink-0">Play</button>
+          <button id="btn-anim-stop" class="bg-studio-card hover:bg-slate-700 border border-studio-border text-slate-200 text-[10px] font-medium px-2 py-1 rounded-lg transition shrink-0">Stop</button>
+          <div class="flex items-center bg-studio-card border border-studio-border rounded-lg p-0.5 text-[10px] shrink-0">
+            <button data-dur="5" class="dur-btn active-pill px-1.5 py-0.5 rounded font-mono transition">5s</button>
+            <button data-dur="10" class="dur-btn px-1.5 py-0.5 rounded font-mono text-studio-muted hover:text-white transition">10s</button>
+            <button data-dur="15" class="dur-btn px-1.5 py-0.5 rounded font-mono text-studio-muted hover:text-white transition">15s</button>
+          </div>
+          <div class="flex-1 h-1.5 bg-studio-bg rounded-full overflow-hidden border border-studio-border">
+            <div id="anim-progress" class="h-full bg-gradient-to-r from-blue-500 to-cyan-400 w-0 transition-none"></div>
+          </div>
+          <span id="anim-time-label" class="text-[10px] font-mono text-amber-300 shrink-0 w-12 text-right">0.0/5s</span>
+        </div>
+
+        <div class="flex items-center justify-between gap-2">
+          <div class="bg-studio-panel/90 backdrop-blur border border-studio-border rounded-lg px-3 py-1.5 text-[11px] text-slate-200 flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-blue-400"></span>
+            <span id="hud-status">Siap • Shift+Klik untuk pilih banyak (Group)</span>
+          </div>
+          <button id="btn-reset-scene" class="pointer-events-auto bg-studio-panel/90 hover:bg-slate-800 border border-studio-border text-[10px] text-studio-muted hover:text-white px-2.5 py-1.5 rounded-lg transition">
+            Reset Layout Event
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- RIGHT PANEL: INSPECTOR, MEDIA EDITOR, GROUP FORMATION -->
+    <aside class="w-full lg:w-80 shrink-0 bg-studio-panel border-t lg:border-t-0 lg:border-l border-studio-border flex flex-col max-h-[40vh] lg:max-h-full overflow-hidden z-10">
+      <div class="flex border-b border-studio-border bg-studio-bg/50 shrink-0 text-[10px] font-medium">
+        <button data-tab="inspector" class="tab-btn flex-1 py-2.5 border-b-2 border-blue-500 text-white transition">Inspektor</button>
+        <button data-tab="media" class="tab-btn flex-1 py-2.5 border-b-2 border-transparent text-studio-muted hover:text-white transition">Media</button>
+        <button data-tab="refs" class="tab-btn flex-1 py-2.5 border-b-2 border-transparent text-studio-muted hover:text-white transition">Referensi</button>
+        <button data-tab="scene" class="tab-btn flex-1 py-2.5 border-b-2 border-transparent text-studio-muted hover:text-white transition">Layer</button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-3 space-y-3 text-xs">
+
+        <!-- TAB 1: INSPECTOR -->
+        <div id="tab-inspector" class="space-y-3">
+          <div id="no-sel-box" class="bg-studio-card/60 border border-dashed border-studio-border rounded-xl p-4 text-center text-[11px] text-studio-muted">
+            Pilih salah satu bangunan, tenda, LED videotron, barikade, meja/kursi, atau kelompok orang di viewport 3D.
+          </div>
+
+          <div id="sel-controls" class="hidden space-y-3">
+            <!-- Name & Quick Actions -->
+            <div class="bg-studio-card border border-studio-border rounded-xl p-2.5 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <input id="inp-name" type="text" class="flex-1 bg-studio-bg border border-studio-border rounded px-2 py-1 text-xs font-semibold text-white focus:outline-none focus:border-blue-500" />
+                <span id="sel-type" class="text-[10px] bg-blue-500/20 text-blue-300 border border-blue-500/30 px-2 py-0.5 rounded-full shrink-0">Objek</span>
+              </div>
+              <!-- Floating Contextual Shortcut Toolbar -->
+              <div class="grid grid-cols-4 gap-1 text-[10px]">
+                <button id="btn-dup" class="bg-studio-bg hover:bg-slate-700 border border-studio-border rounded-lg py-1 font-medium transition" title="Duplikat item">Duplikat</button>
+                <button id="btn-del" class="bg-red-950/60 hover:bg-red-900/80 border border-red-800/60 text-red-200 rounded-lg py-1 font-medium transition" title="Hapus item">Hapus</button>
+                <button id="btn-group" class="bg-indigo-950/70 hover:bg-indigo-800/70 border border-indigo-500/50 text-indigo-200 rounded-lg py-1 font-medium transition" title="Group item terpilih (Shift+Klik)">Group</button>
+                <button id="btn-ungroup" class="bg-studio-bg hover:bg-slate-700 border border-studio-border rounded-lg py-1 font-medium transition" title="Pisahkan Group">Ungroup</button>
+              </div>
+              <div class="grid grid-cols-3 gap-1 text-[10px]">
+                <button id="btn-reset-rot" class="bg-studio-bg hover:bg-slate-700 border border-studio-border rounded-lg py-1 text-slate-300 transition">Reset Rot</button>
+                <button id="btn-focus-cam" class="bg-studio-bg hover:bg-slate-700 border border-studio-border rounded-lg py-1 text-cyan-300 transition">Fokus Kam</button>
+                <button id="btn-snap-rigging" class="bg-amber-950/60 hover:bg-amber-900/70 border border-amber-500/50 text-amber-200 rounded-lg py-1 transition">Snap Rig</button>
+              </div>
+            </div>
+
+            <!-- Position & Rotation (X, Y, Z) -->
+            <div class="bg-studio-card/60 border border-studio-border rounded-xl p-2.5 space-y-2">
+              <h3 class="text-[10px] font-semibold uppercase tracking-wider text-studio-muted">Posisi (Meter) & Rotasi Penuh (X, Y, Z)</h3>
+              <div class="grid grid-cols-3 gap-1.5 text-[10px]">
+                <label class="space-y-0.5"><span class="text-studio-muted">Pos X</span><input id="inp-px" type="number" step="0.25" class="w-full bg-studio-bg border border-studio-border rounded px-1.5 py-1 font-mono text-white" /></label>
+                <label class="space-y-0.5"><span class="text-studio-muted">Pos Y</span><input id="inp-py" type="number" step="0.1" class="w-full bg-studio-bg border border-studio-border rounded px-1.5 py-1 font-mono text-white" /></label>
+                <label class="space-y-0.5"><span class="text-studio-muted">Pos Z</span><input id="inp-pz" type="number" step="0.25" class="w-full bg-studio-bg border border-studio-border rounded px-1.5 py-1 font-mono text-white" /></label>
+              </div>
+              <div class="space-y-1.5 pt-1 border-t border-studio-border/60 text-[10px]">
+                <div class="space-y-0.5">
+                  <div class="flex justify-between"><span class="text-studio-muted">Rotasi X</span><span id="val-rx" class="font-mono text-blue-300">0°</span></div>
+                  <input id="inp-rx" type="range" min="-180" max="180" step="1" value="0" />
+                </div>
+                <div class="space-y-0.5">
+                  <div class="flex justify-between"><span class="text-studio-muted">Rotasi Y</span><span id="val-ry" class="font-mono text-blue-300">0°</span></div>
+                  <input id="inp-ry" type="range" min="-180" max="180" step="1" value="0" />
+                </div>
+                <div class="space-y-0.5">
+                  <div class="flex justify-between"><span class="text-studio-muted">Rotasi Z</span><span id="val-rz" class="font-mono text-blue-300">0°</span></div>
+                  <input id="inp-rz" type="range" min="-180" max="180" step="1" value="0" />
+                </div>
+              </div>
+            </div>
+
+            <!-- CABLE FLEXIBLE EDITOR -->
+            <div id="cable-editor" class="hidden bg-amber-950/30 border border-amber-500/40 rounded-xl p-2.5 space-y-2 text-[10px]">
+              <h3 class="font-semibold uppercase tracking-wider text-amber-300">Editor Kabel Fleksibel</h3>
+              <select id="inp-cable-mode" class="w-full bg-studio-bg border border-studio-border rounded px-2 py-1 text-white">
+                <option value="straight">Lurus</option>
+                <option value="elbow">Sudut (90° Elbow)</option>
+                <option value="curved">Melengkung (Spline)</option>
+                <option value="hanging">Menjuntai (Catenary)</option>
+                <option value="helix">Melilit Tiang (Spiral)</option>
+              </select>
+              <div class="grid grid-cols-2 gap-1.5">
+                <label class="space-y-0.5"><span class="text-studio-muted">Panjang/Tinggi (m)</span><input id="inp-cable-len" type="number" step="0.2" min="0.5" max="16" value="4" class="w-full bg-studio-bg border border-studio-border rounded px-1.5 py-0.5 font-mono text-white" /></label>
+                <label class="space-y-0.5"><span class="text-studio-muted">Tebal (cm)</span><input id="inp-cable-rad" type="number" step="0.5" min="1" max="10" value="3" class="w-full bg-studio-bg border border-studio-border rounded px-1.5 py-0.5 font-mono text-white" /></label>
+                <label class="space-y-0.5"><span class="text-studio-muted">Lengkungan (m)</span><input id="inp-cable-curve" type="number" step="0.1" min="-4" max="4" value="1.0" class="w-full bg-studio-bg border border-studio-border rounded px-1.5 py-0.5 font-mono text-white" /></label>
+                <label class="space-y-0.5"><span class="text-studio-muted">Jml Lilitan</span><input id="inp-cable-turns" type="number" step="1" min="1" max="15" value="5" class="w-full bg-studio-bg border border-studio-border rounded px-1.5 py-0.5 font-mono text-white" /></label>
+              </div>
+              <button id="btn-combine-ramp" class="w-full bg-yellow-500/20 hover:bg-yellow-500/35 border border-yellow-400/50 text-yellow-200 font-semibold py-1.5 rounded-lg transition">
+                Combine dengan Cable Ramp
+              </button>
+            </div>
+
+            <!-- LIGHTING & SMOKE EDITOR -->
+            <div id="light-editor" class="hidden bg-cyan-950/35 border border-cyan-500/40 rounded-xl p-2.5 space-y-2 text-[10px]">
+              <h3 class="font-semibold uppercase tracking-wider text-cyan-300">Efek Cahaya / Gun Smoke</h3>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-studio-muted">Warna Cahaya</span>
+                <input id="inp-l-color" type="color" value="#38bdf8" class="w-8 h-5 rounded border border-studio-border bg-transparent cursor-pointer" />
+              </div>
+              <label class="block space-y-0.5"><div class="flex justify-between"><span>Lebar Beam</span><span id="val-l-width" class="font-mono text-cyan-200">1.2m</span></div><input id="inp-l-width" type="range" min="0.2" max="4" step="0.1" value="1.2" /></label>
+              <label class="block space-y-0.5"><div class="flex justify-between"><span>Panjang Jangkauan</span><span id="val-l-len" class="font-mono text-cyan-200">7.0m</span></div><input id="inp-l-len" type="range" min="1" max="16" step="0.5" value="7" /></label>
+              <label class="block space-y-0.5"><div class="flex justify-between"><span>Intensitas</span><span id="val-l-int" class="font-mono text-cyan-200">0.45</span></div><input id="inp-l-int" type="range" min="0.05" max="1" step="0.05" value="0.45" /></label>
+              <div class="grid grid-cols-2 gap-1.5">
+                <label class="space-y-0.5"><span class="text-studio-muted">Pan (°)</span><input id="inp-l-pan" type="range" min="-90" max="90" step="2" value="0" /></label>
+                <label class="space-y-0.5"><span class="text-studio-muted">Tilt (°)</span><input id="inp-l-tilt" type="range" min="-70" max="70" step="2" value="15" /></label>
+              </div>
+            </div>
+
+            <!-- PARAMETRIC STAIRS EDITOR -->
+            <div id="stairs-editor" class="hidden bg-emerald-950/35 border border-emerald-500/40 rounded-xl p-2.5 space-y-2 text-[10px]">
+              <h3 class="font-semibold uppercase tracking-wider text-emerald-300">Tangga Parametrik (Lapangan)</h3>
+              <div class="grid grid-cols-2 gap-1.5">
+                <label class="space-y-0.5"><span class="text-studio-muted">Jml Anak Tangga</span><input id="inp-st-steps" type="number" min="2" max="20" step="1" value="5" class="w-full bg-studio-bg border border-studio-border rounded px-1.5 py-0.5 font-mono text-white" /></label>
+                <label class="space-y-0.5"><span class="text-studio-muted">Total Tinggi (m)</span><input id="inp-st-h" type="number" min="0.3" max="5" step="0.05" value="0.9" class="w-full bg-studio-bg border border-studio-border rounded px-1.5 py-0.5 font-mono text-white" /></label>
+                <label class="space-y-0.5"><span class="text-studio-muted">Lebar (m)</span><input id="inp-st-w" type="number" min="0.6" max="5" step="0.1" value="1.4" class="w-full bg-studio-bg border border-studio-border rounded px-1.5 py-0.5 font-mono text-white" /></label>
+                <label class="space-y-0.5"><span class="text-studio-muted">Panjang (m)</span><input id="inp-st-d" type="number" min="0.6" max="6" step="0.1" value="1.6" class="w-full bg-studio-bg border border-studio-border rounded px-1.5 py-0.5 font-mono text-white" /></label>
+              </div>
+              <p id="stairs-calc" class="text-[10px] font-mono text-emerald-200 bg-studio-bg/70 px-2 py-1 rounded border border-emerald-500/20">Riser: 18.0cm | Tread: 32.0cm</p>
+            </div>
+
+            <!-- Dimensions (P x L x T) -->
+            <div class="bg-studio-card/60 border border-studio-border rounded-xl p-2.5 space-y-2">
+              <div class="flex items-center justify-between">
+                <h3 class="text-[10px] font-semibold uppercase tracking-wider text-studio-muted">Dimensi Riil (1:1 Meter)</h3>
+                <span id="sel-dim-readout" class="text-[10px] font-mono text-amber-300">—</span>
+              </div>
+              <div class="grid grid-cols-3 gap-1.5 text-[10px]">
+                <label class="space-y-0.5"><span class="text-studio-muted">P (X)</span><input id="inp-sx" type="number" min="0.1" step="0.1" class="w-full bg-studio-bg border border-studio-border rounded px-1.5 py-1 font-mono text-white" /></label>
+                <label class="space-y-0.5"><span class="text-studio-muted">T (Y)</span><input id="inp-sy" type="number" min="0.1" step="0.1" class="w-full bg-studio-bg border border-studio-border rounded px-1.5 py-1 font-mono text-white" /></label>
+                <label class="space-y-0.5"><span class="text-studio-muted">L (Z)</span><input id="inp-sz" type="number" min="0.1" step="0.1" class="w-full bg-studio-bg border border-studio-border rounded px-1.5 py-1 font-mono text-white" /></label>
+              </div>
+            </div>
+
+            <!-- GROUP FORMATION EDITOR (Visible only for groups) -->
+            <div id="group-editor" class="hidden bg-indigo-950/40 border border-indigo-500/40 rounded-xl p-2.5 space-y-2">
+              <h3 class="text-[10px] font-semibold uppercase tracking-wider text-indigo-300">Atur Formasi & Kerapatan</h3>
+              <div class="space-y-1">
+                <div class="flex justify-between text-[10px]"><span>Jumlah Item</span><span id="val-grp-count" class="font-mono text-white">5</span></div>
+                <input id="inp-grp-count" type="range" min="1" max="30" step="1" value="5" />
+              </div>
+              <div class="grid grid-cols-2 gap-2 text-[10px]">
+                <label class="space-y-0.5"><span class="text-studio-muted">Jarak X (m)</span><input id="inp-grp-sx" type="number" min="0.3" max="5" step="0.1" value="1.2" class="w-full bg-studio-bg border border-studio-border rounded px-1.5 py-1 font-mono text-white" /></label>
+                <label class="space-y-0.5"><span class="text-studio-muted">Jarak Z (m)</span><input id="inp-grp-sz" type="number" min="0.3" max="5" step="0.1" value="1.2" class="w-full bg-studio-bg border border-studio-border rounded px-1.5 py-1 font-mono text-white" /></label>
+              </div>
+              <button id="btn-grp-shuffle" class="w-full bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-400/50 text-indigo-100 rounded-lg py-1.5 text-[10px] font-semibold transition">
+                Acak Posisi & Kerapatan
+              </button>
+            </div>
+
+            <!-- Material & Color -->
+            <div class="bg-studio-card/60 border border-studio-border rounded-xl p-2.5 space-y-2">
+              <h3 class="text-[10px] font-semibold uppercase tracking-wider text-studio-muted">Material & Warna</h3>
+              <div class="flex items-center gap-2">
+                <input id="inp-color" type="color" value="#cccccc" class="w-8 h-7 rounded cursor-pointer border border-studio-border bg-transparent p-0" />
+                <input id="inp-color-hex" type="text" value="#CCCCCC" class="flex-1 bg-studio-bg border border-studio-border rounded px-2 py-1 text-[11px] font-mono uppercase text-white" />
+              </div>
+              <select id="inp-mat-preset" class="w-full bg-studio-bg border border-studio-border rounded px-2 py-1.5 text-[11px] text-white focus:outline-none">
+                <option value="wood">Kayu / Multiplex</option>
+                <option value="truss">Besi / Aluminium Truss</option>
+                <option value="tarp">Terpal Putih (Tenda)</option>
+                <option value="carpet">Karpet Hitam / Event</option>
+                <option value="plastic">Plastik / Matte</option>
+                <option value="led">Layar LED (Emissive)</option>
+              </select>
+              <div class="space-y-0.5">
+                <div class="flex justify-between text-[10px]"><span class="text-studio-muted">Roughness</span><span id="val-rough" class="font-mono text-blue-300">0.70</span></div>
+                <input id="inp-rough" type="range" min="0.05" max="1" step="0.05" value="0.7" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: MEDIA & TEKSTUR BIDANG -->
+        <div id="tab-media" class="hidden space-y-3">
+          <div id="media-no-sel" class="bg-studio-card/60 border border-dashed border-studio-border rounded-xl p-4 text-center text-[11px] text-studio-muted">
+            Pilih objek berbidang (LED Videotron, Backdrop, Banner, Flag, Umbul-umbul, Gate Event, Plang, Panggung) untuk memasang foto/media.
+          </div>
+
+          <div id="media-controls" class="hidden space-y-3">
+            <div class="bg-blue-950/40 border border-blue-500/30 rounded-xl p-2.5 text-[11px]">
+              <p class="font-semibold text-blue-300">Target Bidang: <span id="media-target-name" class="text-white">—</span></p>
+              <p class="text-[10px] text-blue-200/80 mt-0.5">Unggah JPG/PNG/WEBP untuk langsung tampil di permukaan 3D.</p>
+            </div>
+
+            <div class="flex gap-1.5">
+              <label class="flex-1 bg-blue-600 hover:bg-blue-500 text-white text-center font-semibold py-2 rounded-lg text-[11px] cursor-pointer transition">
+                Pilih / Ganti Foto
+                <input id="inp-media-file" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+              </label>
+              <button id="btn-clear-media" class="bg-studio-card hover:bg-red-950 border border-studio-border text-red-300 px-3 py-2 rounded-lg text-[11px] font-medium transition">
+                Hapus
+              </button>
+            </div>
+
+            <div id="media-adjust-box" class="bg-studio-card/60 border border-studio-border rounded-xl p-2.5 space-y-2.5">
+              <div class="flex justify-center bg-black/60 rounded-lg p-1 border border-studio-border">
+                <img id="media-thumb" src="" alt="Preview Media" class="max-h-24 rounded object-contain hidden" />
+                <span id="media-empty-thumb" class="text-[10px] text-studio-muted py-5">Belum ada media terpasang</span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2 text-[10px]">
+                <label class="space-y-0.5"><span>Zoom X (<span id="val-m-sx">1.0</span>)</span><input id="inp-m-sx" type="range" min="0.2" max="3" step="0.05" value="1" /></label>
+                <label class="space-y-0.5"><span>Zoom Y (<span id="val-m-sy">1.0</span>)</span><input id="inp-m-sy" type="range" min="0.2" max="3" step="0.05" value="1" /></label>
+                <label class="space-y-0.5"><span>Offset X (<span id="val-m-ox">0</span>)</span><input id="inp-m-ox" type="range" min="-0.5" max="0.5" step="0.02" value="0" /></label>
+                <label class="space-y-0.5"><span>Offset Y (<span id="val-m-oy">0</span>)</span><input id="inp-m-oy" type="range" min="-0.5" max="0.5" step="0.02" value="0" /></label>
+              </div>
+
+              <div class="space-y-1.5 text-[10px] pt-1 border-t border-studio-border">
+                <label class="space-y-0.5"><span>Pixelate (<span id="val-m-pix">Tajam</span>)</span><input id="inp-m-pix" type="range" min="1" max="16" step="1" value="1" /></label>
+                <label class="space-y-0.5"><span>Kecerahan (<span id="val-m-bri">100%</span>)</span><input id="inp-m-bri" type="range" min="30" max="180" step="5" value="100" /></label>
+                <label class="space-y-0.5"><span>Kontras (<span id="val-m-con">100%</span>)</span><input id="inp-m-con" type="range" min="40" max="180" step="5" value="100" /></label>
+                <label class="space-y-0.5"><span>Saturasi (<span id="val-m-sat">100%</span>)</span><input id="inp-m-sat" type="range" min="0" max="200" step="5" value="100" /></label>
+                <div class="flex items-center justify-between pt-1">
+                  <span>Tint Warna</span>
+                  <input id="inp-m-tint" type="color" value="#ffffff" class="w-8 h-5 rounded border border-studio-border bg-transparent cursor-pointer" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: REFERENSI GAMBAR ITEM -->
+        <div id="tab-refs" class="hidden space-y-3">
+          <div class="bg-studio-card/60 border border-studio-border rounded-xl p-2.5 space-y-2 text-[11px]">
+            <p class="font-semibold text-white">Referensi Gambar Item</p>
+            <p class="text-[10px] text-studio-muted">Unggah satu atau beberapa gambar referensi untuk mengekstrak warna dominan atau menerapkannya ke tekstur item terpilih.</p>
+            <label class="block w-full bg-blue-600 hover:bg-blue-500 text-white text-center font-semibold py-2 rounded-lg text-[11px] cursor-pointer transition">
+              + Upload Foto Referensi
+              <input id="inp-ref-files" type="file" accept="image/png,image/jpeg,image/webp" multiple class="hidden" />
+            </label>
+          </div>
+          <div id="ref-gallery" class="grid grid-cols-2 gap-2"></div>
+        </div>
+
+        <!-- TAB 4: SCENE OUTLINER (MULTI-SELECT) -->
+        <div id="tab-scene" class="hidden space-y-2">
+          <div class="flex items-center justify-between text-[10px]">
+            <span class="text-studio-muted">Shift+Klik / Centang untuk Group</span>
+            <button id="btn-scene-group" class="text-indigo-300 hover:underline font-semibold">Group Terpilih</button>
+          </div>
+          <div id="scene-list" class="space-y-1"></div>
+        </div>
+
+      </div>
+    </aside>
+  </div>
+
+  <!-- EXPORT MODAL -->
+  <div id="export-modal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-studio-panel border border-studio-border rounded-2xl p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-bold text-white">Ekspor Visual & Laporan Event</h2>
+        <button id="btn-close-export" class="text-studio-muted hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="space-y-2.5 text-xs">
+        <label class="block space-y-1">
+          <span class="text-studio-muted">Judul Proyek / Event</span>
+          <input id="exp-title" type="text" value="Layout Konser & Bazar Outdoor" class="w-full bg-studio-card border border-studio-border rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500" />
+        </label>
+        <label class="block space-y-1">
+          <span class="text-studio-muted">Catatan Produksi (PDF)</span>
+          <input id="exp-note" type="text" value="Ukuran 1:1 dalam satuan meter • Siap pelaksanaan" class="w-full bg-studio-card border border-studio-border rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500" />
+        </label>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button data-exp="png" class="exp-btn bg-studio-card hover:bg-slate-700 border border-studio-border rounded-xl p-3 text-left transition">
+          <p class="font-bold text-white text-xs">PNG</p><p class="text-[10px] text-studio-muted">Resolusi tinggi</p>
+        </button>
+        <button data-exp="jpg" class="exp-btn bg-studio-card hover:bg-slate-700 border border-studio-border rounded-xl p-3 text-left transition">
+          <p class="font-bold text-white text-xs">JPG</p><p class="text-[10px] text-studio-muted">Ringan & standar</p>
+        </button>
+        <button data-exp="webp" class="exp-btn bg-studio-card hover:bg-slate-700 border border-studio-border rounded-xl p-3 text-left transition">
+          <p class="font-bold text-white text-xs">WEBP</p><p class="text-[10px] text-studio-muted">Modern & cepat</p>
+        </button>
+        <button data-exp="pdf" class="exp-btn bg-blue-600/25 hover:bg-blue-600/40 border border-blue-500/60 rounded-xl p-3 text-left transition">
+          <p class="font-bold text-blue-300 text-xs">PDF (A4)</p><p class="text-[10px] text-blue-200/80">Render + skala + daftar item</p>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="hidden fixed bottom-14 left-1/2 -translate-x-1/2 bg-studio-panel border border-blue-500/50 text-white text-xs font-medium px-4 py-2 rounded-full shadow-2xl z-50"></div>
+
+  <script>
+    // =========================================================================
+    // GLOBAL STYLES HELPER FOR CATALOG BUTTONS
+    // =========================================================================
+    document.querySelectorAll('.catalog-btn').forEach(btn => {
+      btn.className += ' bg-studio-bg hover:bg-slate-700/80 border border-studio-border rounded-lg px-2 py-2 text-[10px] font-medium text-slate-200 transition text-center';
+    });
+
+    // =========================================================================
+    // 1. THREE.JS STATE & SETUP
+    // =========================================================================
+    let scene, renderer, controls, perspCamera, orthoCamera, activeCamera;
+    let sunLight, ambientLight;
+    let sceneItems = []; // Top-level editable THREE.Group / THREE.Mesh
+    let selectedItem = null;
+    let selectedItems = []; // Multi-select list for Group/Ungroup
+    let selectionBox = null;
+    let animPlaying = false;
+    let animDuration = 5;
+    let animTime = 0;
+    let animClock = new THREE.Clock();
+    let activeScale = '1:100';
+    let nextId = 1;
+
+    // Catalog defaults
+    let furnAddQty = 1;
+    let personAddQty = 1;
+
+    // Dragging on ground plane
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const dragOffset = new THREE.Vector3();
+    let isDragging = false;
+    let dragTarget = null;
+
+    const container = document.getElementById('canvas-container');
+    const canvas = document.getElementById('viewport-canvas');
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(window._tTimer);
+      window._tTimer = setTimeout(() => t.classList.add('hidden'), 2400);
+    }
+
+    function snapVal(v) {
+      return snapEnabled ? Math.round(v / snapSize) * snapSize : v;
+    }
+
+    function initScene() {
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color('#0a0e15');
+      scene.fog = new THREE.Fog('#0a0e15', 38, 85);
+
+      const w = container.clientWidth || 800;
+      const h = container.clientHeight || 500;
+
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(w, h);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+
+      perspCamera = new THREE.PerspectiveCamera(45, w / h, 0.1, 160);
+      perspCamera.position.set(16, 13, 19);
+
+      const frustum = 24;
+      const aspect = w / h;
+      orthoCamera = new THREE.OrthographicCamera(
+        (-frustum * aspect) / 2, (frustum * aspect) / 2, frustum / 2, -frustum / 2, 0.1, 160
+      );
+      orthoCamera.position.set(0, 28, 0.01);
+      activeCamera = perspCamera;
+
+      controls = new THREE.OrbitControls(activeCamera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.maxPolarAngle = Math.PI / 2 - 0.02;
+      controls.minDistance = 3;
+      controls.maxDistance = 65;
+      controls.target.set(0, 1.5, 0);
+      controls.update();
+
+      // Lighting
+      ambientLight = new THREE.AmbientLight('#dce6f5', 0.58);
+      scene.add(ambientLight);
+      scene.add(new THREE.HemisphereLight('#ffffff', '#1e2430', 0.35));
+
+      sunLight = new THREE.DirectionalLight('#fff4e0', 1.25);
+      sunLight.position.set(18, 24, 14);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 2048;
+      sunLight.shadow.mapSize.height = 2048;
+      const d = 22;
+      sunLight.shadow.camera.left = -d; sunLight.shadow.camera.right = d;
+      sunLight.shadow.camera.top = d; sunLight.shadow.camera.bottom = -d;
+      sunLight.shadow.bias = -0.0005;
+      scene.add(sunLight);
+
+      // Ground + 1m Grid (32m x 32m venue)
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(80, 80),
+        new THREE.MeshStandardMaterial({ color: '#111620', roughness: 0.96, metalness: 0 })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
+      ground.name = '__GROUND__';
+      scene.add(ground);
+
+      const grid = new THREE.GridHelper(32, 32, '#3b4a66', '#1c2433');
+      grid.position.y = 0.005;
+      scene.add(grid);
+
+      // Axes Helper
+      const axes = new THREE.AxesHelper(4);
+      axes.position.set(-16, 0.02, -16);
+      scene.add(axes);
+
+      scene.add(dimSpritesGroup);
+
+      // Build Initial Cool Event Layout
+      buildInitialEventLayout();
+
+      // Events
+      window.addEventListener('resize', onResize);
+      renderer.domElement.addEventListener('pointerdown', onPointerDown);
+      renderer.domElement.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', onPointerUp);
+
+      animate();
+    }
+
+    // =========================================================================
+    // 2. PROCEDURAL 3D EVENT ITEM BUILDERS
+    // =========================================================================
+    let snapEnabled = true;
+    let snapSize = 0.5;
+    let showAllDims = false;
+    let currentViewMode = 'rendered';
+    const dimSpritesGroup = new THREE.Group();
+
+    function createMediaPlaceholderTexture(label, bg = '#0f172a', fg = '#38bdf8') {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.strokeStyle = fg;
+      ctx.lineWidth = 8;
+      ctx.strokeRect(12, 12, c.width - 24, c.height - 24);
+      ctx.fillStyle = fg;
+      ctx.font = 'bold 42px Inter, Arial';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, c.width / 2, c.height / 2);
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function setMediaMesh(group, mesh, defaultLabel) {
+      group.userData.mediaMesh = mesh;
+      group.userData.mediaState = {
+        img: null,
+        src: '',
+        defaultLabel,
+        scaleX: 1,
+        scaleY: 1,
+        offsetX: 0,
+        offsetY: 0,
+        pixelate: 1,
+        brightness: 100,
+        contrast: 100,
+        saturate: 100,
+        tint: '#ffffff'
+      };
+    }
+
+    function buildSingleFurniture(kind) {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: '#8b6f4e', roughness: 0.7 });
+      if (kind === 'table') {
+        const top = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.75), mat);
+        top.position.y = 0.75;
+        top.castShadow = true;
+        g.add(top);
+        [[-0.6, -0.3], [0.6, -0.3], [-0.6, 0.3], [0.6, 0.3]].forEach(([x, z]) => {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.75, 0.06), mat);
+          leg.position.set(x, 0.375, z);
+          g.add(leg);
+        });
+      } else {
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.06, 0.45), mat);
+        seat.position.y = 0.45;
+        g.add(seat);
+        const back = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 0.06), mat);
+        back.position.set(0, 0.7, -0.2);
+        g.add(back);
+      }
+      return g;
+    }
+
+    function buildPersonMesh(gender = 'male', age = 'adult', shirtColor = '#38bdf8') {
+      const g = new THREE.Group();
+      const scale = age === 'kid' ? 0.65 : age === 'teen' ? 0.88 : 1.0;
+      const bodyColor = gender === 'female' ? '#ec4899' : shirtColor;
+      const torso = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18 * scale, 0.22 * scale, 0.75 * scale, 10),
+        new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.75 })
+      );
+      torso.position.y = 0.95 * scale;
+      torso.castShadow = true;
+      g.add(torso);
+
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(0.15 * scale, 10, 10),
+        new THREE.MeshStandardMaterial({ color: '#f1c27d', roughness: 0.7 })
+      );
+      head.position.y = 1.52 * scale;
+      head.castShadow = true;
+      g.add(head);
+      return g;
+    }
+
+    function populateGroup(group) {
+      const cfg = group.userData.groupConfig;
+      if (!cfg) return;
+      while (group.children.length) group.remove(group.children[0]);
+      const cols = Math.max(1, Math.ceil(Math.sqrt(cfg.count)));
+      const palette = ['#38bdf8', '#f59e0b', '#10b981', '#a855f7', '#ef4444', '#6366f1'];
+
+      for (let i = 0; i < cfg.count; i++) {
+        const r = Math.floor(i / cols);
+        const c = i % cols;
+        const jx = cfg.jitter ? Math.sin(cfg.seed + i * 17.3) * 0.14 : 0;
+        const jz = cfg.jitter ? Math.cos(cfg.seed + i * 29.7) * 0.14 : 0;
+        const x = (c - (cols - 1) / 2) * cfg.spacingX + jx;
+        const z = (r - (Math.ceil(cfg.count / cols) - 1) / 2) * cfg.spacingZ + jz;
+
+        let child;
+        if (cfg.kind === 'people') {
+          const g = cfg.gender === 'mix' ? (i % 2 === 0 ? 'male' : 'female') : cfg.gender;
+          const a = cfg.age === 'mix' ? ['adult', 'teen', 'kid'][i % 3] : cfg.age;
+          child = buildPersonMesh(g, a, palette[i % palette.length]);
+        } else {
+          child = buildSingleFurniture(cfg.kind);
+        }
+        child.position.set(x, 0, z);
+        group.add(child);
+      }
+    }
+
+    function makeTextSprite(text, bg = 'rgba(15,23,42,0.88)', color = '#fbbf24') {
+      const c = document.createElement('canvas');
+      const ctx = c.getContext('2d');
+      ctx.font = 'bold 28px Inter, Arial';
+      const tw = ctx.measureText(text).width + 24;
+      c.width = tw; c.height = 44;
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.strokeStyle = 'rgba(251,191,36,0.6)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(1.5, 1.5, c.width - 3, c.height - 3);
+      ctx.fillStyle = color;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, c.width / 2, c.height / 2 + 1);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(tw / 110, 0.4, 1);
+      return sprite;
+    }
+
+    function buildCableMesh(cfg) {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: cfg.color || '#111827', roughness: 0.65 });
+      const r = (cfg.radiusCm || 3) / 100;
+      const len = cfg.length || 4;
+      const c = cfg.curve || 1.0;
+      let pts = [];
+
+      if (cfg.mode === 'straight') {
+        pts = [new THREE.Vector3(-len / 2, r + 0.01, 0), new THREE.Vector3(len / 2, r + 0.01, 0)];
+      } else if (cfg.mode === 'elbow') {
+        pts = [new THREE.Vector3(-len / 2, r + 0.01, -len / 3), new THREE.Vector3(0, r + 0.01, -len / 3), new THREE.Vector3(0, r + 0.01, len / 3)];
+      } else if (cfg.mode === 'curved') {
+        const curve = new THREE.QuadraticBezierCurve3(
+          new THREE.Vector3(-len / 2, r + 0.01, 0),
+          new THREE.Vector3(0, r + 0.01, c),
+          new THREE.Vector3(len / 2, r + 0.01, 0)
+        );
+        pts = curve.getPoints(24);
+      } else if (cfg.mode === 'hanging') {
+        for (let i = 0; i <= 24; i++) {
+          const t = i / 24;
+          const x = (t - 0.5) * len;
+          const y = 3.2 - Math.sin(t * Math.PI) * Math.max(0.4, Math.abs(c));
+          pts.push(new THREE.Vector3(x, Math.max(0.1, y), 0));
+        }
+      } else if (cfg.mode === 'helix') {
+        const turns = cfg.turns || 5;
+        const rad = Math.max(0.18, Math.abs(c) * 0.25);
+        for (let i = 0; i <= 60; i++) {
+          const t = i / 60;
+          const ang = t * turns * Math.PI * 2;
+          pts.push(new THREE.Vector3(Math.cos(ang) * rad, t * len, Math.sin(ang) * rad));
+        }
+      }
+      const curvePath = new THREE.CatmullRomCurve3(pts);
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(curvePath, 48, r, 8, false), mat);
+      tube.castShadow = true;
+      g.add(tube);
+
+      if (cfg.hasRamp && cfg.mode === 'straight') {
+        const base = new THREE.Mesh(new THREE.BoxGeometry(len, 0.08, 0.55), new THREE.MeshStandardMaterial({ color: '#181c24', roughness: 0.85 }));
+        base.position.y = 0.04; g.add(base);
+        const lid = new THREE.Mesh(new THREE.BoxGeometry(len, 0.09, 0.28), new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.5 }));
+        lid.position.y = 0.045; g.add(lid);
+      }
+      return g;
+    }
+
+    function buildParametricStairsMesh(cfg) {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: '#1e2430', roughness: 0.8 });
+      const steps = Math.max(2, cfg.steps || 5);
+      const h = cfg.height || 0.9;
+      const w = cfg.width || 1.4;
+      const d = cfg.depth || 1.6;
+      const riser = h / steps;
+      const tread = d / steps;
+      for (let i = 0; i < steps; i++) {
+        const sh = riser * (i + 1);
+        const box = new THREE.Mesh(new THREE.BoxGeometry(w, sh, tread), mat);
+        box.position.set(0, sh / 2, (i - (steps - 1) / 2) * tread);
+        box.castShadow = true; box.receiveShadow = true;
+        g.add(box);
+      }
+      return g;
+    }
+
+    function buildLightingFixture(type, opts = {}) {
+      const g = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: '#111827', metalness: 0.6, roughness: 0.35 });
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.4, 0.45), bodyMat);
+      head.position.y = 0.2; head.castShadow = true; g.add(head);
+
+      const pivot = new THREE.Group();
+      pivot.position.y = 0.2;
+      g.add(pivot);
+
+      const lCfg = {
+        color: opts.lColor || (type === 'strobe' ? '#ffffff' : type === 'wash' ? '#a855f7' : '#38bdf8'),
+        width: opts.lWidth || (type === 'wash' ? 2.1 : 1.0),
+        length: opts.lLen || 7.0,
+        intensity: opts.lInt || 0.42,
+        pan: opts.pan || 0,
+        tilt: opts.tilt || 18
+      };
+
+      if (type === 'gunsmoke') {
+        const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.55, 10), bodyMat);
+        nozzle.position.y = 0.35; pivot.add(nozzle);
+        const puffs = new THREE.Group();
+        for (let i = 0; i < 6; i++) {
+          const p = new THREE.Mesh(
+            new THREE.SphereGeometry(0.28 + i * 0.14, 10, 10),
+            new THREE.MeshBasicMaterial({ color: '#e2e8f0', transparent: true, opacity: 0.38 - i * 0.05, depthWrite: false })
+          );
+          p.position.set(0, 0.7 + i * 0.55, 0);
+          puffs.add(p);
+        }
+        pivot.add(puffs);
+        g.userData.smokePuffs = puffs;
+      } else {
+        const beamGeo = new THREE.ConeGeometry(lCfg.width, lCfg.length, 20, 1, true);
+        beamGeo.translate(0, -lCfg.length / 2, 0);
+        const beamMat = new THREE.MeshBasicMaterial({
+          color: lCfg.color, transparent: true, opacity: lCfg.intensity,
+          blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false
+        });
+        const beam = new THREE.Mesh(beamGeo, beamMat);
+        pivot.add(beam);
+        g.userData.beamMesh = beam;
+      }
+
+      g.userData.lightPivot = pivot;
+      g.userData.lightConfig = lCfg;
+      pivot.rotation.set(THREE.MathUtils.degToRad(lCfg.tilt), THREE.MathUtils.degToRad(lCfg.pan), 0);
+      return g;
+    }
+
+    function refreshLightEffect(item) {
+      if (!item || !item.userData.lightConfig) return;
+      const cfg = item.userData.lightConfig;
+      const pivot = item.userData.lightPivot;
+      if (pivot) pivot.rotation.set(THREE.MathUtils.degToRad(cfg.tilt), THREE.MathUtils.degToRad(cfg.pan), 0);
+      if (item.userData.beamMesh) {
+        const b = item.userData.beamMesh;
+        b.geometry.dispose();
+        const geo = new THREE.ConeGeometry(cfg.width, cfg.length, 20, 1, true);
+        geo.translate(0, -cfg.length / 2, 0);
+        b.geometry = geo;
+        b.material.color.set(cfg.color);
+        b.material.opacity = cfg.intensity;
+      }
+    }
+
+    function createItem(type, opts = {}) {
+      const group = new THREE.Group();
+      let name = opts.name || type;
+      let category = type;
+      let isMedia = false;
+
+      const matWood = new THREE.MeshStandardMaterial({ color: '#6b4f35', roughness: 0.7 });
+      const matTruss = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.75, roughness: 0.28 });
+      const matBlack = new THREE.MeshStandardMaterial({ color: '#181c24', roughness: 0.85 });
+      const matTarp = new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.6 });
+
+      if (type === 'stage') {
+        name = opts.name || 'Panggung Utama';
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(8, 0.9, 5), new THREE.MeshStandardMaterial({ color: '#1e2430', roughness: 0.85 }));
+        deck.position.y = 0.45; deck.castShadow = true; deck.receiveShadow = true;
+        group.add(deck);
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(8.06, 0.08, 5.06), new THREE.MeshStandardMaterial({ color: '#f59e0b', roughness: 0.5 }));
+        trim.position.y = 0.88; group.add(trim);
+        setMediaMesh(group, deck, 'STAGE DECK');
+        isMedia = true;
+      }
+      else if (type === 'rigging') {
+        name = opts.name || 'Rigging Truss';
+        const w = 9, h = 5.5, d = 5.4;
+        [[-w/2, -d/2], [w/2, -d/2], [-w/2, d/2], [w/2, d/2]].forEach(([x, z]) => {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.35, h, 0.35), matTruss);
+          post.position.set(x, h/2, z); post.castShadow = true; group.add(post);
+        });
+        const topF = new THREE.Mesh(new THREE.BoxGeometry(w+0.35, 0.35, 0.35), matTruss);
+        topF.position.set(0, h, d/2); group.add(topF);
+        const topB = topF.clone(); topB.position.z = -d/2; group.add(topB);
+        const topL = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.35, d), matTruss);
+        topL.position.set(-w/2, h, 0); group.add(topL);
+        const topR = topL.clone(); topR.position.x = w/2; group.add(topR);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(w+0.8, 0.12, d+0.8), new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.65, side: THREE.DoubleSide }));
+        roof.position.y = h + 0.25; roof.castShadow = true; group.add(roof);
+      }
+      else if (type === 'led') {
+        name = opts.name || 'LED Videotron';
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.8, 0.2), matBlack);
+        frame.position.y = 2.6; frame.castShadow = true; group.add(frame);
+        const screen = new THREE.Mesh(
+          new THREE.PlaneGeometry(4.9, 2.55),
+          new THREE.MeshStandardMaterial({ map: createMediaPlaceholderTexture('LED VIDEOTRON', '#0b1220', '#3b82f6'), emissive: '#111827', emissiveIntensity: 0.35, roughness: 0.3 })
+        );
+        screen.position.set(0, 2.6, 0.11); group.add(screen);
+        setMediaMesh(group, screen, 'LED VIDEOTRON'); isMedia = true;
+      }
+      else if (type === 'backdrop') {
+        name = opts.name || 'Backdrop Panel';
+        const panel = new THREE.Mesh(
+          new THREE.BoxGeometry(2.4, 2.8, 0.18),
+          new THREE.MeshStandardMaterial({ map: createMediaPlaceholderTexture('BACKDROP', '#1e293b', '#f59e0b'), roughness: 0.65 })
+        );
+        panel.position.y = 1.4; panel.castShadow = true; group.add(panel);
+        setMediaMesh(group, panel, 'BACKDROP'); isMedia = true;
+      }
+      else if (type === 'stairs') {
+        name = opts.name || 'Tangga Parametrik';
+        const sCfg = { steps: opts.steps || 5, height: opts.height || 0.9, width: opts.width || 1.4, depth: opts.depth || 1.6 };
+        group.userData.stairsConfig = sCfg;
+        group.add(buildParametricStairsMesh(sCfg));
+      }
+      else if (type === 'cable') {
+        name = opts.name || 'Kabel Fleksibel';
+        const cCfg = { mode: opts.mode || 'straight', length: opts.length || 4, radiusCm: 3, curve: opts.curve || 1.0, turns: 5, hasRamp: !!opts.hasRamp, color: '#111827' };
+        group.userData.cableConfig = cCfg;
+        group.add(buildCableMesh(cCfg));
+      }
+      else if (type === 'linearray') {
+        name = opts.name || 'Line Array Speaker';
+        const bumper = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.14, 0.7), matTruss);
+        bumper.position.y = 4.9; group.add(bumper);
+        for (let i = 0; i < 4; i++) {
+          const box = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.34, 0.55), matBlack);
+          box.position.set(0, 4.55 - i * 0.37, i * 0.05);
+          box.rotation.x = i * 0.08;
+          box.castShadow = true; group.add(box);
+        }
+      }
+      else if (['beam', 'wash', 'spotlight', 'followspot', 'parled', 'minibrute', 'fresnel', 'strobe', 'gunsmoke'].includes(type)) {
+        const labelMap = {
+          beam: 'Moving Beam', wash: 'Moving Wash B-Eye', spotlight: 'Spotlight',
+          followspot: 'Follow Spot', parled: 'PAR LED', minibrute: 'Mini Brute',
+          fresnel: 'Fresnel', strobe: 'Strobe', gunsmoke: 'Gun Smoke'
+        };
+        name = opts.name || labelMap[type];
+        group.add(buildLightingFixture(type, opts));
+      }
+      else if (type === 'sofa_long' || type === 'sofa_single') {
+        name = opts.name || (type === 'sofa_long' ? 'Sofa Panjang' : 'Sofa Single');
+        const sw = type === 'sofa_long' ? 2.2 : 0.9;
+        const sm = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.8 });
+        const base = new THREE.Mesh(new THREE.BoxGeometry(sw, 0.42, 0.85), sm); base.position.y = 0.21; base.castShadow = true; group.add(base);
+        const back = new THREE.Mesh(new THREE.BoxGeometry(sw, 0.5, 0.2), sm); back.position.set(0, 0.65, -0.32); back.castShadow = true; group.add(back);
+      }
+      else if (type === 'kitchenset') {
+        name = opts.name || 'Kitchen Set Tenant';
+        const cab = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.9, 0.7), new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.6 }));
+        cab.position.y = 0.45; cab.castShadow = true; group.add(cab);
+        const hood = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.4, 0.55), matTruss);
+        hood.position.set(0, 2.0, -0.1); group.add(hood);
+      }
+      else if (type === 'vendor') {
+        name = opts.name || 'Orang Berjualan';
+        const p = buildPersonMesh('female', 'adult', '#f59e0b');
+        const counter = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.9, 0.6), matWood);
+        counter.position.set(0, 0.45, 0.55); counter.castShadow = true;
+        group.add(p, counter);
+      }
+      else if (type === 'woodfloor') {
+        name = opts.name || 'Papan Kayu Flooring';
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(4, 0.1, 3), matWood);
+        deck.position.y = 0.05; deck.receiveShadow = true; group.add(deck);
+        setMediaMesh(group, deck, 'KAYU'); isMedia = true;
+      }
+      else if (type === 'gate') {
+        name = opts.name || 'Gate Event';
+        const l = new THREE.Mesh(new THREE.BoxGeometry(0.6, 3.8, 0.6), matTruss); l.position.set(-2.6, 1.9, 0); l.castShadow = true; group.add(l);
+        const r = l.clone(); r.position.x = 2.6; group.add(r);
+        const header = new THREE.Mesh(
+          new THREE.BoxGeometry(6.0, 1.1, 0.55),
+          new THREE.MeshStandardMaterial({ map: createMediaPlaceholderTexture('WELCOME EVENT', '#0f172a', '#10b981'), roughness: 0.5 })
+        );
+        header.position.y = 3.9; header.castShadow = true; group.add(header);
+        setMediaMesh(group, header, 'GATE EVENT'); isMedia = true;
+      }
+      else if (type === 'balloongate') {
+        name = opts.name || 'Balloon Gate';
+        const bColors = ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#a855f7', '#ec4899'];
+        for (let i = 0; i <= 14; i++) {
+          const ang = (i / 14) * Math.PI;
+          const b = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 10), new THREE.MeshStandardMaterial({ color: bColors[i % bColors.length], roughness: 0.3 }));
+          b.position.set(Math.cos(ang) * 2.6, Math.sin(ang) * 3.1 + 0.35, 0);
+          b.castShadow = true; group.add(b);
+        }
+      }
+      else if (type === 'flag') {
+        name = opts.name || 'Beach Flag';
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 3.2, 8), matTruss);
+        pole.position.y = 1.6; group.add(pole);
+        const flag = new THREE.Mesh(new THREE.BoxGeometry(0.85, 2.2, 0.03), new THREE.MeshStandardMaterial({ map: createMediaPlaceholderTexture('FLAG', '#1d4ed8', '#93c5fd'), roughness: 0.6 }));
+        flag.position.set(0.45, 2.0, 0); flag.castShadow = true; group.add(flag);
+        setMediaMesh(group, flag, 'FLAG'); isMedia = true;
+      }
+      else if (type === 'umbul') {
+        name = opts.name || 'Umbul-umbul';
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 4.0, 8), matWood);
+        pole.position.y = 2.0; group.add(pole);
+        const cloth = new THREE.Mesh(new THREE.BoxGeometry(0.65, 3.2, 0.03), new THREE.MeshStandardMaterial({ map: createMediaPlaceholderTexture('UMBUL', '#b91c1c', '#fde047'), roughness: 0.7 }));
+        cloth.position.set(0.35, 2.2, 0); cloth.castShadow = true; group.add(cloth);
+        setMediaMesh(group, cloth, 'UMBUL'); isMedia = true;
+      }
+      else if (type === 'banner') {
+        name = opts.name || 'X-Banner / Roll-up';
+        const base = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.1, 0.25), matBlack);
+        base.position.y = 0.05; group.add(base);
+        const sheet = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.9, 0.04), new THREE.MeshStandardMaterial({ map: createMediaPlaceholderTexture('BANNER', '#0f172a', '#38bdf8'), roughness: 0.5 }));
+        sheet.position.y = 1.0; sheet.castShadow = true; group.add(sheet);
+        setMediaMesh(group, sheet, 'BANNER'); isMedia = true;
+      }
+      else if (type === 'sound') {
+        name = opts.name || 'Sound System';
+        const sub = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.2, 0.9), matBlack);
+        sub.position.y = 0.6; sub.castShadow = true; group.add(sub);
+        for (let i = 0; i < 3; i++) {
+          const spk = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.38, 0.65), new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.7 }));
+          spk.position.set(0, 1.55 + i * 0.42, 0.1); spk.castShadow = true; group.add(spk);
+        }
+      }
+      else if (type === 'cableramp') {
+        name = opts.name || 'Cable Ramp';
+        const base = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.08, 0.55), matBlack);
+        base.position.y = 0.04; group.add(base);
+        const lid = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.09, 0.28), new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.5 }));
+        lid.position.y = 0.045; group.add(lid);
+      }
+      else if (type === 'sarnafil') {
+        name = opts.name || 'Tenda Sarnafil 3x3';
+        const s = 3.0;
+        [[-s/2, -s/2], [s/2, -s/2], [-s/2, s/2], [s/2, s/2]].forEach(([x, z]) => {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.5, 0.08), matTruss);
+          leg.position.set(x, 1.25, z); leg.castShadow = true; group.add(leg);
+        });
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(2.35, 1.55, 4), matTarp);
+        roof.rotation.y = Math.PI / 4; roof.position.y = 3.25; roof.castShadow = true; group.add(roof);
+        const fascia = new THREE.Mesh(new THREE.BoxGeometry(s+0.1, 0.35, s+0.1), new THREE.MeshStandardMaterial({ color: '#3b82f6', roughness: 0.6 }));
+        fascia.position.y = 2.45; group.add(fascia);
+      }
+      else if (type === 'teratak') {
+        name = opts.name || 'Teratak Kanopi';
+        const w = 4.0, d = 4.0;
+        [[-w/2, -d/2], [w/2, -d/2], [-w/2, d/2], [w/2, d/2]].forEach(([x, z]) => {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.6, 8), matTruss);
+          leg.position.set(x, 1.3, z); leg.castShadow = true; group.add(leg);
+        });
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(w+0.3, 0.12, d+0.3), matTarp);
+        roof.position.y = 2.65; roof.castShadow = true; group.add(roof);
+      }
+      else if (type === 'gubeng') {
+        name = opts.name || 'Seng Pembatas (Gubeng)';
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(3.0, 2.0, 0.08), new THREE.MeshStandardMaterial({ color: '#64748b', metalness: 0.65, roughness: 0.45 }));
+        panel.position.y = 1.0; panel.castShadow = true; group.add(panel);
+      }
+      else if (type === 'barricade') {
+        name = opts.name || 'Barikade Besi';
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.05, 0.08), matTruss);
+        bar.position.y = 0.58; bar.castShadow = true; group.add(bar);
+        [-0.9, 0.9].forEach(x => {
+          const foot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.65), matBlack);
+          foot.position.set(x, 0.03, 0); group.add(foot);
+        });
+      }
+      else if (type === 'signage') {
+        name = opts.name || 'Plang / Signage';
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.1, 0.08), matBlack); post.position.y = 1.05; group.add(post);
+        const board = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.65, 0.06), new THREE.MeshStandardMaterial({ map: createMediaPlaceholderTexture('SIGNAGE', '#1e293b', '#f59e0b'), roughness: 0.5 }));
+        board.position.y = 1.9; board.castShadow = true; group.add(board);
+        setMediaMesh(group, board, 'SIGNAGE'); isMedia = true;
+      }
+      else if (type === 'queueline') {
+        name = opts.name || 'Queue Line';
+        [-0.9, 0.9].forEach(x => {
+          const base = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.05, 12), matTruss); base.position.set(x, 0.025, 0); group.add(base);
+          const p = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.92, 8), matTruss); p.position.set(x, 0.46, 0); group.add(p);
+        });
+        const rope = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.05, 0.03), new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.5 }));
+        rope.position.y = 0.82; group.add(rope);
+      }
+      else if (type === 'booth') {
+        name = opts.name || 'Booth Tenant';
+        const table = buildSingleFurniture('table'); table.position.set(0, 0, 0.8); group.add(table);
+        const chair = buildSingleFurniture('chair'); chair.position.set(0, 0, -0.1); group.add(chair);
+        const back = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.3, 0.12), new THREE.MeshStandardMaterial({ map: createMediaPlaceholderTexture('TENANT BOOTH', '#1e293b', '#10b981'), roughness: 0.6 }));
+        back.position.set(0, 1.15, -1.0); back.castShadow = true; group.add(back);
+        setMediaMesh(group, back, 'TENANT'); isMedia = true;
+      }
+      else if (type === 'table_group') {
+        const qty = opts.qty || furnAddQty;
+        name = opts.name || `Meja Tenant (${qty})`;
+        group.userData.groupConfig = { kind: 'table', count: qty, spacingX: opts.sx || 1.6, spacingZ: opts.sz || 1.2, jitter: false, seed: 0 };
+        populateGroup(group);
+      }
+      else if (type === 'chair_group') {
+        const qty = opts.qty || furnAddQty;
+        name = opts.name || `Kursi Event (${qty})`;
+        group.userData.groupConfig = { kind: 'chair', count: qty, spacingX: opts.sx || 0.75, spacingZ: opts.sz || 0.85, jitter: false, seed: 0 };
+        populateGroup(group);
+      }
+      else if (type === 'people_group') {
+        const qty = opts.qty || personAddQty;
+        name = opts.name || `Orang (${qty})`;
+        group.userData.groupConfig = {
+          kind: 'people',
+          count: qty,
+          gender: opts.gender || document.getElementById('cat-person-gender').value,
+          age: opts.age || document.getElementById('cat-person-age').value,
+          spacingX: opts.spread || 0.9,
+          spacingZ: opts.spread || 0.9,
+          jitter: qty > 1,
+          seed: Math.random() * 10
+        };
+        populateGroup(group);
+      }
+
+      group.position.set(opts.x || 0, opts.y || 0, opts.z || 0);
+      if (opts.ry) group.rotation.y = THREE.MathUtils.degToRad(opts.ry);
+
+      group.userData.id = nextId++;
+      group.userData.name = name;
+      group.userData.type = category;
+      group.userData.isMedia = isMedia;
+
+      scene.add(group);
+      sceneItems.push(group);
+      updateSceneListUI();
+      return group;
+    }
+
+    function buildInitialEventLayout() {
+      sceneItems.forEach(it => scene.remove(it));
+      sceneItems = [];
+      deselectItem();
+      nextId = 1;
+
+      // Main Stage Setup
+      createItem('stage', { name: 'Panggung Utama', x: 0, z: -7 });
+      createItem('rigging', { name: 'Rigging Truss Utama', x: 0, z: -7 });
+      createItem('led', { name: 'LED Videotron Utama', x: 0, z: -9.1 });
+      createItem('linearray', { name: 'Line Array Kiri', x: -5.2, z: -4.4 });
+      createItem('linearray', { name: 'Line Array Kanan', x: 5.2, z: -4.4 });
+      createItem('beam', { name: 'Beam Kiri', x: -3.2, y: 5.2, z: -4.5, lColor: '#38bdf8' });
+      createItem('wash', { name: 'Wash Tengah', x: 0, y: 5.2, z: -4.5, lColor: '#a855f7' });
+      createItem('beam', { name: 'Beam Kanan', x: 3.2, y: 5.2, z: -4.5, lColor: '#f59e0b' });
+      createItem('gunsmoke', { name: 'Gun Smoke Kiri', x: -2.6, y: 0.9, z: -4.8 });
+      createItem('gunsmoke', { name: 'Gun Smoke Kanan', x: 2.6, y: 0.9, z: -4.8 });
+      createItem('cable', { name: 'Kabel Lilit Tiang', x: 4.5, z: -4.3, mode: 'helix', length: 5.2 });
+      createItem('cable', { name: 'Kabel FOH + Ramp', x: 0, z: 2.0, mode: 'straight', length: 4.0, hasRamp: true });
+      createItem('kitchenset', { name: 'Kitchen Set Bazar', x: -8.5, z: 0.9 });
+      createItem('vendor', { name: 'Penjual Tenant', x: -8.5, z: 1.9 });
+      createItem('sofa_long', { name: 'Sofa VIP Panjang', x: 8.5, z: 3.2 });
+      // Entrance Gate & Flags
+      createItem('gate', { name: 'Gate Event Utama', x: 0, z: 9.5 });
+      createItem('flag', { name: 'Beach Flag Kiri', x: -4.2, z: 9.2 });
+      createItem('flag', { name: 'Beach Flag Kanan', x: 3.6, z: 9.2 });
+
+      // Bazar Tents (Sarnafil)
+      createItem('sarnafil', { name: 'Tenda Bazar 1', x: -8.5, z: 1.5 });
+      createItem('table_group', { name: 'Meja Bazar 1', x: -8.5, z: 2.3, qty: 1 });
+      createItem('sarnafil', { name: 'Tenda Bazar 2', x: 8.5, z: 1.5 });
+      createItem('table_group', { name: 'Meja Bazar 2', x: 8.5, z: 2.3, qty: 1 });
+
+      // Audience Crowd
+      createItem('people_group', { name: 'Penonton Depan', x: 0, z: 0.2, qty: 12, gender: 'mix', age: 'mix', spread: 1.05 });
+
+      refreshDimensionSprites();
+    }
+
+    // =========================================================================
+    // 3. SELECTION, DRAGGING WITH SNAP & DIMENSION LABELS
+    // =========================================================================
+    function findTopItem(obj) {
+      let cur = obj;
+      while (cur && cur.parent && cur.parent !== scene) {
+        if (sceneItems.includes(cur)) return cur;
+        cur = cur.parent;
+      }
+      return sceneItems.includes(cur) ? cur : null;
+    }
+
+    function selectItem(item, additive = false) {
+      if (additive && item) {
+        if (selectedItems.includes(item)) selectedItems = selectedItems.filter(i => i !== item);
+        else selectedItems.push(item);
+      } else {
+        selectedItems = item ? [item] : [];
+      }
+      selectedItem = item;
+      if (selectionBox) scene.remove(selectionBox);
+      if (item) {
+        selectionBox = new THREE.BoxHelper(item, 0x3b82f6);
+        scene.add(selectionBox);
+        document.getElementById('no-sel-box').classList.add('hidden');
+        document.getElementById('sel-controls').classList.remove('hidden');
+        syncInspector();
+        syncMediaPanel();
+        document.getElementById('hud-status').textContent = selectedItems.length > 1
+          ? `${selectedItems.length} item terpilih (siap di-Group)`
+          : `Terpilih: ${item.userData.name}`;
+      }
+      refreshDimensionSprites();
+      updateSceneListUI();
+    }
+
+    function deselectItem() {
+      selectedItem = null;
+      if (selectionBox) { scene.remove(selectionBox); selectionBox = null; }
+      document.getElementById('no-sel-box').classList.remove('hidden');
+      document.getElementById('sel-controls').classList.add('hidden');
+      document.getElementById('media-no-sel').classList.remove('hidden');
+      document.getElementById('media-controls').classList.add('hidden');
+      document.getElementById('hud-status').textContent = 'Siap • Klik objek untuk memilih & mengedit';
+      refreshDimensionSprites();
+      updateSceneListUI();
+    }
+
+    function getItemSize(item) {
+      const box = new THREE.Box3().setFromObject(item);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      return size;
+    }
+
+    function refreshDimensionSprites() {
+      while (dimSpritesGroup.children.length) dimSpritesGroup.remove(dimSpritesGroup.children[0]);
+      const targets = showAllDims ? sceneItems : (selectedItem ? [selectedItem] : []);
+      targets.forEach(item => {
+        const size = getItemSize(item);
+        const label = `${item.userData.name} • ${size.x.toFixed(1)}×${size.y.toFixed(1)}×${size.z.toFixed(1)}m`;
+        const sp = makeTextSprite(label);
+        sp.position.set(item.position.x, item.position.y + size.y + 0.65, item.position.z);
+        dimSpritesGroup.add(sp);
+      });
+    }
+
+    function syncInspector() {
+      if (!selectedItem) return;
+      document.getElementById('inp-name').value = selectedItem.userData.name;
+      document.getElementById('sel-type').textContent = selectedItem.userData.type;
+      document.getElementById('inp-px').value = selectedItem.position.x.toFixed(2);
+      document.getElementById('inp-py').value = selectedItem.position.y.toFixed(2);
+      document.getElementById('inp-pz').value = selectedItem.position.z.toFixed(2);
+
+      const size = getItemSize(selectedItem);
+      document.getElementById('sel-dim-readout').textContent = `${size.x.toFixed(1)}×${size.y.toFixed(1)}×${size.z.toFixed(1)}m`;
+      document.getElementById('inp-sx').value = selectedItem.scale.x.toFixed(2);
+      document.getElementById('inp-sy').value = selectedItem.scale.y.toFixed(2);
+      document.getElementById('inp-sz').value = selectedItem.scale.z.toFixed(2);
+
+      const grpBox = document.getElementById('group-editor');
+      const cfg = selectedItem.userData.groupConfig;
+      grpBox.classList.toggle('hidden', !cfg);
+      if (cfg) {
+        document.getElementById('inp-grp-count').value = cfg.count;
+        document.getElementById('val-grp-count').textContent = cfg.count;
+        document.getElementById('inp-grp-sx').value = cfg.spacingX;
+        document.getElementById('inp-grp-sz').value = cfg.spacingZ;
+      }
+
+      const degX = Math.round(THREE.MathUtils.radToDeg(selectedItem.rotation.x));
+      const degY = Math.round(THREE.MathUtils.radToDeg(selectedItem.rotation.y));
+      const degZ = Math.round(THREE.MathUtils.radToDeg(selectedItem.rotation.z));
+      document.getElementById('inp-rx').value = degX; document.getElementById('val-rx').textContent = degX + '°';
+      document.getElementById('inp-ry').value = degY; document.getElementById('val-ry').textContent = degY + '°';
+      document.getElementById('inp-rz').value = degZ; document.getElementById('val-rz').textContent = degZ + '°';
+
+      // Cable / Lighting / Stairs contextual panels
+      document.getElementById('cable-editor').classList.toggle('hidden', !selectedItem.userData.cableConfig);
+      if (selectedItem.userData.cableConfig) {
+        const c = selectedItem.userData.cableConfig;
+        document.getElementById('inp-cable-mode').value = c.mode;
+        document.getElementById('inp-cable-len').value = c.length;
+        document.getElementById('inp-cable-rad').value = c.radiusCm;
+        document.getElementById('inp-cable-curve').value = c.curve;
+        document.getElementById('inp-cable-turns').value = c.turns;
+      }
+
+      document.getElementById('light-editor').classList.toggle('hidden', !selectedItem.userData.lightConfig);
+      if (selectedItem.userData.lightConfig) {
+        const l = selectedItem.userData.lightConfig;
+        document.getElementById('inp-l-color').value = l.color;
+        document.getElementById('inp-l-width').value = l.width; document.getElementById('val-l-width').textContent = l.width.toFixed(1) + 'm';
+        document.getElementById('inp-l-len').value = l.length; document.getElementById('val-l-len').textContent = l.length.toFixed(1) + 'm';
+        document.getElementById('inp-l-int').value = l.intensity; document.getElementById('val-l-int').textContent = l.intensity.toFixed(2);
+        document.getElementById('inp-l-pan').value = l.pan;
+        document.getElementById('inp-l-tilt').value = l.tilt;
+      }
+
+      document.getElementById('stairs-editor').classList.toggle('hidden', !selectedItem.userData.stairsConfig);
+      if (selectedItem.userData.stairsConfig) {
+        const st = selectedItem.userData.stairsConfig;
+        document.getElementById('inp-st-steps').value = st.steps;
+        document.getElementById('inp-st-h').value = st.height;
+        document.getElementById('inp-st-w').value = st.width;
+        document.getElementById('inp-st-d').value = st.depth;
+        document.getElementById('stairs-calc').textContent = `Riser: ${(st.height / st.steps * 100).toFixed(1)}cm | Tread: ${(st.depth / st.steps * 100).toFixed(1)}cm`;
+      }
+    }
+
+    function syncMediaPanel() {
+      const hasMedia = selectedItem && selectedItem.userData.mediaMesh;
+      document.getElementById('media-no-sel').classList.toggle('hidden', !!hasMedia);
+      document.getElementById('media-controls').classList.toggle('hidden', !hasMedia);
+      if (!hasMedia) return;
+      document.getElementById('media-target-name').textContent = selectedItem.userData.name;
+      const st = selectedItem.userData.mediaState;
+      const thumb = document.getElementById('media-thumb');
+      const empty = document.getElementById('media-empty-thumb');
+      if (st.src) {
+        thumb.src = st.src; thumb.classList.remove('hidden'); empty.classList.add('hidden');
+      } else {
+        thumb.classList.add('hidden'); empty.classList.remove('hidden');
+      }
+      document.getElementById('inp-m-sx').value = st.scaleX; document.getElementById('val-m-sx').textContent = st.scaleX.toFixed(2);
+      document.getElementById('inp-m-sy').value = st.scaleY; document.getElementById('val-m-sy').textContent = st.scaleY.toFixed(2);
+      document.getElementById('inp-m-ox').value = st.offsetX; document.getElementById('val-m-ox').textContent = st.offsetX.toFixed(2);
+      document.getElementById('inp-m-oy').value = st.offsetY; document.getElementById('val-m-oy').textContent = st.offsetY.toFixed(2);
+      document.getElementById('inp-m-pix').value = st.pixelate; document.getElementById('val-m-pix').textContent = st.pixelate === 1 ? 'Tajam' : `Pixel ×${st.pixelate}`;
+      document.getElementById('inp-m-bri').value = st.brightness; document.getElementById('val-m-bri').textContent = st.brightness + '%';
+      document.getElementById('inp-m-con').value = st.contrast; document.getElementById('val-m-con').textContent = st.contrast + '%';
+      document.getElementById('inp-m-sat').value = st.saturate; document.getElementById('val-m-sat').textContent = st.saturate + '%';
+      document.getElementById('inp-m-tint').value = st.tint;
+    }
+
+    function applyMediaCanvasTexture(item) {
+      if (!item || !item.userData.mediaMesh) return;
+      const st = item.userData.mediaState;
+      const mesh = item.userData.mediaMesh;
+      if (!st.img) {
+        mesh.material.map = createMediaPlaceholderTexture(st.defaultLabel);
+        mesh.material.needsUpdate = true;
+        return;
+      }
+
+      const w = 512, h = 256;
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, w, h);
+
+      // Draw filtered image
+      ctx.filter = `brightness(${st.brightness}%) contrast(${st.contrast}%) saturate(${st.saturate}%)`;
+      const drawW = w * st.scaleX;
+      const drawH = h * st.scaleY;
+      const dx = (w - drawW) / 2 + st.offsetX * w;
+      const dy = (h - drawH) / 2 + st.offsetY * h;
+
+      if (st.pixelate > 1) {
+        const pw = Math.max(8, Math.floor(w / st.pixelate));
+        const ph = Math.max(8, Math.floor(h / st.pixelate));
+        const tmp = document.createElement('canvas');
+        tmp.width = pw; tmp.height = ph;
+        const tctx = tmp.getContext('2d');
+        tctx.filter = ctx.filter;
+        tctx.drawImage(st.img, 0, 0, pw, ph);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(tmp, dx, dy, drawW, drawH);
+      } else {
+        ctx.drawImage(st.img, dx, dy, drawW, drawH);
+      }
+      ctx.filter = 'none';
+
+      // Tint overlay
+      if (st.tint && st.tint.toLowerCase() !== '#ffffff') {
+        ctx.globalCompositeOperation = 'multiply';
+        ctx.fillStyle = st.tint;
+        ctx.fillRect(0, 0, w, h);
+        ctx.globalCompositeOperation = 'source-over';
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      if (mesh.material.map) mesh.material.map.dispose();
+      mesh.material.map = tex;
+      mesh.material.needsUpdate = true;
+    }
+
+    // Pointer Events (Select + Drag on ground plane with Snap)
+    function updatePointer(e) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    function onPointerDown(e) {
+      if (e.button !== 0) return;
+      updatePointer(e);
+      raycaster.setFromCamera(pointer, activeCamera);
+      const hits = raycaster.intersectObjects(sceneItems, true);
+      if (hits.length > 0) {
+        const top = findTopItem(hits[0].object);
+        if (top) {
+          selectItem(top);
+          isDragging = true;
+          dragTarget = top;
+          controls.enabled = false;
+          const pt = new THREE.Vector3();
+          raycaster.ray.intersectPlane(groundPlane, pt);
+          dragOffset.copy(top.position).sub(pt);
+        }
+      } else {
+        deselectItem();
+      }
+    }
+
+    function onPointerMove(e) {
+      if (!isDragging || !dragTarget) return;
+      updatePointer(e);
+      raycaster.setFromCamera(pointer, activeCamera);
+      const pt = new THREE.Vector3();
+      if (raycaster.ray.intersectPlane(groundPlane, pt)) {
+        const nx = snapVal(pt.x + dragOffset.x);
+        const nz = snapVal(pt.z + dragOffset.z);
+        dragTarget.position.x = nx;
+        dragTarget.position.z = nz;
+        if (selectionBox) selectionBox.update();
+        syncInspector();
+        refreshDimensionSprites();
+      }
+    }
+
+    function onPointerUp() {
+      if (isDragging) {
+        isDragging = false;
+        dragTarget = null;
+        controls.enabled = true;
+      }
+    }
+
+    // =========================================================================
+    // 4. CAMERA, MODES, OUTLINER & EXPORT
+    // =========================================================================
+    function setCamera(preset) {
+      if (preset === 'perspective') {
+        activeCamera = perspCamera; perspCamera.position.set(16, 13, 19);
+        controls.object = activeCamera; controls.enableRotate = true;
+      } else if (preset === 'top') {
+        activeCamera = orthoCamera; orthoCamera.position.set(0, 30, 0.01);
+        controls.object = activeCamera; controls.enableRotate = false;
+      } else if (preset === 'front') {
+        activeCamera = orthoCamera; orthoCamera.position.set(0, 4, 24);
+        controls.object = activeCamera; controls.enableRotate = false;
+      } else if (preset === 'isometric') {
+        activeCamera = orthoCamera; orthoCamera.position.set(18, 18, 18);
+        controls.object = activeCamera; controls.enableRotate = true;
+      }
+      controls.target.set(0, 1, 0);
+      controls.update();
+      document.querySelectorAll('.cam-btn').forEach(b => b.classList.toggle('active-pill', b.dataset.cam === preset));
+    }
+
+    function setViewMode(mode) {
+      currentViewMode = mode;
+      sceneItems.forEach(item => {
+        item.traverse(child => {
+          if (!child.isMesh || !child.material) return;
+          child.material.wireframe = (mode === 'wireframe');
+        });
+      });
+      document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active-pill', b.dataset.mode === mode));
+    }
+
+    function updateSceneListUI() {
+      document.getElementById('item-count-badge').textContent = sceneItems.length;
+      const list = document.getElementById('scene-list');
+      list.innerHTML = '';
+      sceneItems.forEach(it => {
+        const row = document.createElement('button');
+        const active = it === selectedItem || selectedItems.includes(it);
+        row.className = `w-full text-left px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center justify-between transition ${active ? 'bg-blue-600/25 border-blue-500 text-white' : 'bg-studio-card border-studio-border text-slate-300 hover:bg-slate-700/60'}`;
+        row.innerHTML = `<span class="truncate">${it.userData.name}</span><span class="text-[9px] text-studio-muted ml-2">${it.userData.type}</span>`;
+        row.addEventListener('click', e => selectItem(it, e.shiftKey));
+        list.appendChild(row);
+      });
+    }
+
+    function downloadFile(url, filename) {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+
+    function exportAsset(format) {
+      renderer.render(scene, activeCamera);
+      const title = document.getElementById('exp-title').value || 'Event Layout';
+      const note = document.getElementById('exp-note').value || '';
+      const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'event-layout';
+
+      if (format === 'pdf') {
+        if (!window.jspdf || !window.jspdf.jsPDF) {
+          showToast('jsPDF belum termuat');
+          return;
+        }
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+        pdf.setFontSize(16);
+        pdf.text(title, 14, 16);
+        pdf.setFontSize(10);
+        pdf.text(`Skala: ${activeScale} • Total Item: ${sceneItems.length} • ${note}`, 14, 23);
+        const imgData = renderer.domElement.toDataURL('image/jpeg', 0.92);
+        pdf.addImage(imgData, 'JPEG', 14, 28, 268, 150);
+        pdf.save(`${slug}.pdf`);
+        showToast('PDF berhasil diekspor');
+      } else {
+        const mime = format === 'jpg' ? 'image/jpeg' : format === 'webp' ? 'image/webp' : 'image/png';
+        const dataUrl = renderer.domElement.toDataURL(mime, 0.94);
+        downloadFile(dataUrl, `${slug}.${format}`);
+        showToast(`${format.toUpperCase()} berhasil diekspor`);
+      }
+      document.getElementById('export-modal').classList.add('hidden');
+    }
+
+    function onResize() {
+      const w = container.clientWidth || 800;
+      const h = container.clientHeight || 500;
+      renderer.setSize(w, h);
+      perspCamera.aspect = w / h;
+      perspCamera.updateProjectionMatrix();
+      const frustum = 24;
+      const aspect = w / h;
+      orthoCamera.left = (-frustum * aspect) / 2;
+      orthoCamera.right = (frustum * aspect) / 2;
+      orthoCamera.top = frustum / 2;
+      orthoCamera.bottom = -frustum / 2;
+      orthoCamera.updateProjectionMatrix();
+    }
+
+    function groupSelectedItems() {
+      if (selectedItems.length < 2) { showToast('Shift+Klik minimal 2 item untuk di-Group'); return; }
+      const g = new THREE.Group();
+      g.userData = { id: nextId++, name: `Group (${selectedItems.length} item)`, type: 'group', isCustomGroup: true };
+      const center = new THREE.Vector3();
+      selectedItems.forEach(it => center.add(it.position));
+      center.divideScalar(selectedItems.length);
+      g.position.copy(center);
+
+      selectedItems.forEach(it => {
+        scene.remove(it);
+        sceneItems = sceneItems.filter(x => x !== it);
+        it.position.sub(center);
+        g.add(it);
+      });
+      scene.add(g);
+      sceneItems.push(g);
+      selectItem(g);
+      showToast('Item berhasil di-Group!');
+    }
+
+    function ungroupSelectedItem() {
+      if (!selectedItem || !selectedItem.userData.isCustomGroup) { showToast('Pilih Group untuk di-Ungroup'); return; }
+      const g = selectedItem;
+      const children = [...g.children];
+      scene.remove(g);
+      sceneItems = sceneItems.filter(x => x !== g);
+      children.forEach(ch => {
+        ch.position.add(g.position);
+        scene.add(ch);
+        sceneItems.push(ch);
+      });
+      deselectItem();
+      showToast('Group berhasil dipisahkan!');
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = animClock.getDelta();
+
+      if (animPlaying) {
+        animTime = (animTime + dt) % animDuration;
+        document.getElementById('anim-progress').style.width = `${(animTime / animDuration) * 100}%`;
+        document.getElementById('anim-time-label').textContent = `${animTime.toFixed(1)}/${animDuration}s`;
+        const t = animTime * 2.2;
+
+        sceneItems.forEach((it, idx) => {
+          if (it.userData.lightPivot && it.userData.type !== 'gunsmoke') {
+            it.userData.lightPivot.rotation.y = Math.sin(t + idx) * 0.45;
+            it.userData.lightPivot.rotation.x = 0.25 + Math.cos(t * 0.8 + idx) * 0.2;
+          }
+          if (it.userData.type === 'strobe' && it.userData.beamMesh) {
+            it.userData.beamMesh.visible = Math.sin(t * 14) > 0;
+          }
+          if (it.userData.smokePuffs) {
+            it.userData.smokePuffs.children.forEach((p, pi) => {
+              const s = 0.85 + Math.sin(t * 2 + pi) * 0.25;
+              p.scale.set(s, s, s);
+              p.position.y = 0.6 + ((animTime * 1.4 + pi * 0.55) % 3.2);
+            });
+          }
+          if (it.userData.groupConfig && it.userData.groupConfig.kind === 'people') {
+            it.rotation.z = Math.sin(t * 2 + idx) * 0.02;
+          }
+        });
+      }
+
+      controls.update();
+      if (selectionBox && selectedItem) selectionBox.update();
+      renderer.render(scene, activeCamera);
+    }
+
+    // =========================================================================
+    // 5. UI BINDINGS
+    // =========================================================================
+    function bindEvents() {
+      // Accordions
+      document.querySelectorAll('.cat-toggle').forEach(btn => {
+        btn.addEventListener('click', () => btn.nextElementSibling.classList.toggle('collapsed'));
+      });
+
+      // Camera & View Modes
+      document.querySelectorAll('.cam-btn').forEach(b => b.addEventListener('click', () => setCamera(b.dataset.cam)));
+      document.querySelectorAll('.mode-btn').forEach(b => b.addEventListener('click', () => setViewMode(b.dataset.mode)));
+
+      // Snap Toggle & Size
+      document.getElementById('btn-snap-toggle').addEventListener('click', e => {
+        snapEnabled = !snapEnabled;
+        const btn = e.currentTarget;
+        btn.classList.toggle('snap-on', snapEnabled);
+        document.getElementById('snap-label').textContent = snapEnabled ? 'SNAP ON' : 'SNAP OFF';
+        showToast(snapEnabled ? `Snap aktif (${snapSize}m)` : 'Snap nonaktif');
+      });
+      document.getElementById('sel-snap-size').addEventListener('change', e => { snapSize = parseFloat(e.target.value); });
+
+      // Scale & Dimensions
+      document.getElementById('sel-scale').addEventListener('change', e => {
+        activeScale = e.target.value;
+        document.getElementById('hud-scale').textContent = activeScale;
+      });
+      document.getElementById('btn-all-dims').addEventListener('click', e => {
+        showAllDims = !showAllDims;
+        e.currentTarget.classList.toggle('active-pill', showAllDims);
+        refreshDimensionSprites();
+      });
+
+      // Furniture & People Catalog Controls
+      document.querySelectorAll('.furn-qty-btn').forEach(b => b.addEventListener('click', () => {
+        furnAddQty = parseInt(b.dataset.qty, 10);
+        document.querySelectorAll('.furn-qty-btn').forEach(x => x.classList.toggle('active-pill', x === b));
+      }));
+      document.querySelectorAll('.person-qty-btn').forEach(b => b.addEventListener('click', () => {
+        personAddQty = parseInt(b.dataset.pqty, 10);
+        document.querySelectorAll('.person-qty-btn').forEach(x => x.classList.toggle('active-pill', x === b));
+      }));
+      document.getElementById('cat-person-spread').addEventListener('input', e => {
+        document.getElementById('val-cat-pspread').textContent = parseFloat(e.target.value).toFixed(1) + 'm';
+      });
+
+      // Add Item Buttons
+      document.querySelectorAll('.add-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const type = btn.dataset.add;
+          const sx = parseFloat(document.getElementById('cat-furn-sx').value) || 1.6;
+          const sz = parseFloat(document.getElementById('cat-furn-sz').value) || 1.2;
+          const spread = parseFloat(document.getElementById('cat-person-spread').value) || 0.9;
+          const created = createItem(type, {
+            x: snapVal((Math.random() - 0.5) * 3),
+            z: snapVal((Math.random() - 0.5) * 3),
+            sx, sz, spread
+          });
+          setViewMode(currentViewMode);
+          selectItem(created);
+          showToast(`${created.userData.name} ditambahkan`);
+        });
+      });
+
+      // Right Panel Tabs
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const t = btn.dataset.tab;
+          document.querySelectorAll('.tab-btn').forEach(b => {
+            b.classList.toggle('border-blue-500', b === btn);
+            b.classList.toggle('text-white', b === btn);
+            b.classList.toggle('border-transparent', b !== btn);
+            b.classList.toggle('text-studio-muted', b !== btn);
+          });
+          document.getElementById('tab-inspector').classList.toggle('hidden', t !== 'inspector');
+          document.getElementById('tab-media').classList.toggle('hidden', t !== 'media');
+          document.getElementById('tab-refs').classList.toggle('hidden', t !== 'refs');
+          document.getElementById('tab-scene').classList.toggle('hidden', t !== 'scene');
+        });
+      });
+
+      // Full Rotation X, Y, Z & Quick Shortcuts
+      ['rx', 'ry', 'rz'].forEach((k, idx) => {
+        const axis = ['x', 'y', 'z'][idx];
+        document.getElementById(`inp-${k}`).addEventListener('input', e => {
+          if (!selectedItem) return;
+          const d = parseFloat(e.target.value) || 0;
+          selectedItem.rotation[axis] = THREE.MathUtils.degToRad(d);
+          document.getElementById(`val-${k}`).textContent = d + '°';
+          refreshDimensionSprites();
+        });
+      });
+      document.getElementById('btn-group').addEventListener('click', groupSelectedItems);
+      document.getElementById('btn-scene-group').addEventListener('click', groupSelectedItems);
+      document.getElementById('btn-ungroup').addEventListener('click', ungroupSelectedItem);
+      document.getElementById('btn-dup').addEventListener('click', () => {
+        if (!selectedItem) return;
+        const copy = createItem(selectedItem.userData.type, {
+          name: `${selectedItem.userData.name} Copy`,
+          x: snapVal(selectedItem.position.x + 1.5),
+          y: selectedItem.position.y,
+          z: snapVal(selectedItem.position.z + 1.5),
+          ry: THREE.MathUtils.radToDeg(selectedItem.rotation.y)
+        });
+        selectItem(copy);
+        showToast('Item diduplikat');
+      });
+      document.getElementById('btn-del').addEventListener('click', () => {
+        if (!selectedItem) return;
+        const target = selectedItem;
+        deselectItem();
+        scene.remove(target);
+        sceneItems = sceneItems.filter(i => i !== target);
+        updateSceneListUI();
+        showToast('Item dihapus');
+      });
+
+      // Position & Scale inputs
+      ['px', 'py', 'pz'].forEach((k, idx) => {
+        const axis = ['x', 'y', 'z'][idx];
+        document.getElementById(`inp-${k}`).addEventListener('input', e => {
+          if (!selectedItem) return;
+          selectedItem.position[axis] = parseFloat(e.target.value) || 0;
+          refreshDimensionSprites();
+        });
+      });
+      ['sx', 'sy', 'sz'].forEach((k, idx) => {
+        const axis = ['x', 'y', 'z'][idx];
+        document.getElementById(`inp-${k}`).addEventListener('input', e => {
+          if (!selectedItem) return;
+          selectedItem.scale[axis] = Math.max(0.1, parseFloat(e.target.value) || 1);
+          refreshDimensionSprites();
+        });
+      });
+
+      // Group formation controls
+      document.getElementById('inp-grp-count').addEventListener('input', e => {
+        if (!selectedItem || !selectedItem.userData.groupConfig) return;
+        selectedItem.userData.groupConfig.count = parseInt(e.target.value, 10) || 1;
+        document.getElementById('val-grp-count').textContent = selectedItem.userData.groupConfig.count;
+        populateGroup(selectedItem);
+        refreshDimensionSprites();
+      });
+      ['inp-grp-sx', 'inp-grp-sz'].forEach((id, idx) => {
+        const key = idx === 0 ? 'spacingX' : 'spacingZ';
+        document.getElementById(id).addEventListener('input', e => {
+          if (!selectedItem || !selectedItem.userData.groupConfig) return;
+          selectedItem.userData.groupConfig[key] = Math.max(0.3, parseFloat(e.target.value) || 1);
+          populateGroup(selectedItem);
+          refreshDimensionSprites();
+        });
+      });
+      document.getElementById('btn-grp-shuffle').addEventListener('click', () => {
+        if (!selectedItem || !selectedItem.userData.groupConfig) return;
+        selectedItem.userData.groupConfig.jitter = true;
+        selectedItem.userData.groupConfig.seed = Math.random() * 100;
+        populateGroup(selectedItem);
+      });
+
+      // Media upload & adjustments
+      document.getElementById('inp-media-file').addEventListener('change', e => {
+        const file = e.target.files[0];
+        if (!file || !selectedItem || !selectedItem.userData.mediaMesh) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          const img = new Image();
+          img.onload = () => {
+            selectedItem.userData.mediaState.img = img;
+            selectedItem.userData.mediaState.src = ev.target.result;
+            applyMediaCanvasTexture(selectedItem);
+            syncMediaPanel();
+            showToast('Foto bidang diperbarui');
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+      document.getElementById('btn-clear-media').addEventListener('click', () => {
+        if (!selectedItem || !selectedItem.userData.mediaMesh) return;
+        selectedItem.userData.mediaState.img = null;
+        selectedItem.userData.mediaState.src = '';
+        applyMediaCanvasTexture(selectedItem);
+        syncMediaPanel();
+      });
+      const bindMediaSlider = (id, key, labelId, fmt) => {
+        document.getElementById(id).addEventListener('input', e => {
+          if (!selectedItem || !selectedItem.userData.mediaMesh) return;
+          const v = id === 'inp-m-tint' ? e.target.value : parseFloat(e.target.value);
+          selectedItem.userData.mediaState[key] = v;
+          if (labelId && fmt) document.getElementById(labelId).textContent = fmt(v);
+          applyMediaCanvasTexture(selectedItem);
+        });
+      };
+      bindMediaSlider('inp-m-sx', 'scaleX', 'val-m-sx', v => v.toFixed(2));
+      bindMediaSlider('inp-m-sy', 'scaleY', 'val-m-sy', v => v.toFixed(2));
+      bindMediaSlider('inp-m-ox', 'offsetX', 'val-m-ox', v => v.toFixed(2));
+      bindMediaSlider('inp-m-oy', 'offsetY', 'val-m-oy', v => v.toFixed(2));
+      bindMediaSlider('inp-m-pix', 'pixelate', 'val-m-pix', v => (v === 1 ? 'Tajam' : `Pixel ×${v}`));
+      bindMediaSlider('inp-m-bri', 'brightness', 'val-m-bri', v => `${v}%`);
+      bindMediaSlider('inp-m-con', 'contrast', 'val-m-con', v => `${v}%`);
+      bindMediaSlider('inp-m-sat', 'saturate', 'val-m-sat', v => `${v}%`);
+      bindMediaSlider('inp-m-tint', 'tint');
+
+      document.getElementById('btn-reset-scene').addEventListener('click', () => {
+        buildInitialEventLayout();
+        showToast('Layout event direset');
+      });
+
+      document.getElementById('btn-reset-rot').addEventListener('click', () => {
+        if (!selectedItem) return;
+        selectedItem.rotation.set(0, 0, 0); syncInspector(); showToast('Rotasi direset');
+      });
+      document.getElementById('btn-focus-cam').addEventListener('click', () => {
+        if (!selectedItem) return;
+        controls.target.copy(selectedItem.position); controls.update();
+      });
+      document.getElementById('btn-snap-rigging').addEventListener('click', () => {
+        if (!selectedItem) return;
+        selectedItem.position.y = 5.2; syncInspector(); showToast('Item ditempel ke tinggi Rigging (5.2m)');
+      });
+
+      // Cable Controls
+      const rebuildCable = () => {
+        if (!selectedItem || !selectedItem.userData.cableConfig) return;
+        const c = selectedItem.userData.cableConfig;
+        c.mode = document.getElementById('inp-cable-mode').value;
+        c.length = parseFloat(document.getElementById('inp-cable-len').value) || 4;
+        c.radiusCm = parseFloat(document.getElementById('inp-cable-rad').value) || 3;
+        c.curve = parseFloat(document.getElementById('inp-cable-curve').value) || 1;
+        c.turns = parseInt(document.getElementById('inp-cable-turns').value, 10) || 5;
+        while (selectedItem.children.length) selectedItem.remove(selectedItem.children[0]);
+        selectedItem.add(buildCableMesh(c));
+        refreshDimensionSprites();
+      };
+      ['inp-cable-mode', 'inp-cable-len', 'inp-cable-rad', 'inp-cable-curve', 'inp-cable-turns'].forEach(id =>
+        document.getElementById(id).addEventListener('input', rebuildCable)
+      );
+      document.getElementById('btn-combine-ramp').addEventListener('click', () => {
+        if (!selectedItem || !selectedItem.userData.cableConfig) return;
+        selectedItem.userData.cableConfig.mode = 'straight';
+        selectedItem.userData.cableConfig.hasRamp = !selectedItem.userData.cableConfig.hasRamp;
+        rebuildCable(); showToast(selectedItem.userData.cableConfig.hasRamp ? 'Kabel digabung dengan Cable Ramp!' : 'Cable Ramp dilepas');
+      });
+
+      // Light Controls
+      const bindLight = (id, key, labelId, suffix = '') => {
+        document.getElementById(id).addEventListener('input', e => {
+          if (!selectedItem || !selectedItem.userData.lightConfig) return;
+          const v = id === 'inp-l-color' ? e.target.value : parseFloat(e.target.value);
+          selectedItem.userData.lightConfig[key] = v;
+          if (labelId) document.getElementById(labelId).textContent = (typeof v === 'number' ? v.toFixed(key === 'intensity' ? 2 : 1) : v) + suffix;
+          refreshLightEffect(selectedItem);
+        });
+      };
+      bindLight('inp-l-color', 'color');
+      bindLight('inp-l-width', 'width', 'val-l-width', 'm');
+      bindLight('inp-l-len', 'length', 'val-l-len', 'm');
+      bindLight('inp-l-int', 'intensity', 'val-l-int');
+      bindLight('inp-l-pan', 'pan');
+      bindLight('inp-l-tilt', 'tilt');
+
+      // Parametric Stairs Controls
+      const rebuildStairs = () => {
+        if (!selectedItem || !selectedItem.userData.stairsConfig) return;
+        const st = selectedItem.userData.stairsConfig;
+        st.steps = parseInt(document.getElementById('inp-st-steps').value, 10) || 5;
+        st.height = parseFloat(document.getElementById('inp-st-h').value) || 0.9;
+        st.width = parseFloat(document.getElementById('inp-st-w').value) || 1.4;
+        st.depth = parseFloat(document.getElementById('inp-st-d').value) || 1.6;
+        while (selectedItem.children.length) selectedItem.remove(selectedItem.children[0]);
+        selectedItem.add(buildParametricStairsMesh(st));
+        document.getElementById('stairs-calc').textContent = `Riser: ${(st.height / st.steps * 100).toFixed(1)}cm | Tread: ${(st.depth / st.steps * 100).toFixed(1)}cm`;
+        refreshDimensionSprites();
+      };
+      ['inp-st-steps', 'inp-st-h', 'inp-st-w', 'inp-st-d'].forEach(id =>
+        document.getElementById(id).addEventListener('input', rebuildStairs)
+      );
+
+      // Reference Images Gallery Upload
+      document.getElementById('inp-ref-files').addEventListener('change', e => {
+        const gallery = document.getElementById('ref-gallery');
+        [...e.target.files].forEach(file => {
+          const r = new FileReader();
+          r.onload = ev => {
+            const card = document.createElement('div');
+            card.className = 'bg-studio-card border border-studio-border rounded-lg overflow-hidden p-1 space-y-1';
+            card.innerHTML = `<img src="${ev.target.result}" class="w-full h-16 object-cover rounded" /><button class="w-full bg-blue-600/30 hover:bg-blue-600/50 text-blue-200 text-[9px] py-1 rounded">Terapkan ke Item</button>`;
+            card.querySelector('button').onclick = () => {
+              if (!selectedItem) { showToast('Pilih item dulu di viewport 3D'); return; }
+              const img = new Image();
+              img.onload = () => {
+                if (selectedItem.userData.mediaMesh) {
+                  selectedItem.userData.mediaState.img = img;
+                  selectedItem.userData.mediaState.src = ev.target.result;
+                  applyMediaCanvasTexture(selectedItem);
+                  syncMediaPanel();
+                  showToast('Foto referensi diterapkan ke media bidang!');
+                } else {
+                  showToast('Pilih item berbidang (LED/Backdrop/Gate) atau ubah warna di Inspektor.');
+                }
+              };
+              img.src = ev.target.result;
+            };
+            gallery.appendChild(card);
+          };
+          r.readAsDataURL(file);
+        });
+      });
+
+      // Animation Timeline Bar (5s / 10s / 15s)
+      document.getElementById('btn-anim-play').addEventListener('click', e => {
+        animPlaying = !animPlaying;
+        e.currentTarget.textContent = animPlaying ? 'Pause' : 'Play';
+      });
+      document.getElementById('btn-anim-stop').addEventListener('click', () => {
+        animPlaying = false; animTime = 0;
+        document.getElementById('btn-anim-play').textContent = 'Play';
+        document.getElementById('anim-progress').style.width = '0%';
+        document.getElementById('anim-time-label').textContent = `0.0/${animDuration}s`;
+      });
+      document.querySelectorAll('.dur-btn').forEach(b => b.addEventListener('click', () => {
+        animDuration = parseInt(b.dataset.dur, 10);
+        document.querySelectorAll('.dur-btn').forEach(x => x.classList.toggle('active-pill', x === b));
+        document.getElementById('anim-time-label').textContent = `${animTime.toFixed(1)}/${animDuration}s`;
+      }));
+
+      // Save & Load JSON
+      document.getElementById('btn-save-json').addEventListener('click', () => {
+        const data = sceneItems.map(it => ({
+          type: it.userData.type,
+          name: it.userData.name,
+          x: it.position.x,
+          y: it.position.y,
+          z: it.position.z,
+          ry: THREE.MathUtils.radToDeg(it.rotation.y),
+          groupConfig: it.userData.groupConfig || null
+        }));
+        const blob = new Blob([JSON.stringify({ scale: activeScale, items: data }, null, 2)], { type: 'application/json' });
+        downloadFile(URL.createObjectURL(blob), 'event-layout-3d.json');
+        showToast('Proyek JSON disimpan');
+      });
+      document.getElementById('inp-load-json').addEventListener('change', e => {
+        const file = e.target.files[0]; if (!file) return;
+        const r = new FileReader();
+        r.onload = ev => {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            sceneItems.forEach(it => scene.remove(it)); sceneItems = []; deselectItem();
+            (parsed.items || []).forEach(it => createItem(it.type, { ...it, ...(it.groupConfig ? { qty: it.groupConfig.count, sx: it.groupConfig.spacingX, sz: it.groupConfig.spacingZ } : {}) }));
+            refreshDimensionSprites(); showToast('Proyek JSON berhasil dimuat');
+          } catch { showToast('Format JSON tidak valid'); }
+        };
+        r.readAsText(file);
+      });
+
+      // Export Modal
+      document.getElementById('btn-open-export').addEventListener('click', () => document.getElementById('export-modal').classList.remove('hidden'));
+      document.getElementById('btn-close-export').addEventListener('click', () => document.getElementById('export-modal').classList.add('hidden'));
+      document.querySelectorAll('.exp-btn').forEach(b => b.addEventListener('click', () => exportAsset(b.dataset.exp)));
+    }
+
+    window.addEventListener('load', () => {
+      initScene();
+      bindEvents();
+    });
+  </script>
+</body>
+</html>
